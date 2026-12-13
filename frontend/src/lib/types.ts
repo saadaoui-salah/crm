@@ -114,6 +114,8 @@ export interface ScraperRun {
   finished_at: string | null
   exit_code: number | null
   log_tail: string
+  /** Scraped items auto-detected from the log (detail endpoint only). */
+  items?: Record<string, unknown>[]
 }
 
 /** Poll target for GET /api/email/send-jobs/<job_id>/. */

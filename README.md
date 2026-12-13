@@ -80,8 +80,8 @@ Everything listed under *Available today* is implemented in this repository.
 
 #### Google Maps lead collection
 - The **Google Maps** Scrapy spider ships inside this repository at
-  `backend/leads/scrapers/google_maps/`. Run it directly with
-  `python backend/leads/scrapers/google_maps/run.py --query "coffee shops" --location "Austin, TX"`;
+  `backend/scrapers/google_maps/`. Run it directly with
+  `python backend/scrapers/google_maps/run.py --query "coffee shops" --location "Austin, TX"`;
   results are written as JSON under `backend/output/google_maps/`.
 - The Scrapers page can launch it too, with argument specs (`query`, `location`,
   `max_places`, `max_pages`, image download, contact enrichment), run history,
@@ -287,10 +287,12 @@ run in background threads so the API stays responsive.
 leadora/
 ├── backend/
 │   ├── config/                  # settings.py, urls.py
-│   └── leads/                   # models, serializers, views_*.py,
-│                                # email_campaigns.py, send_jobs.py,
-│                                # scraper_registry.py, scraper_runner.py,
-│                                # signature.py, migrations/
+│   ├── leads/                   # pipeline core: Lead, Stage, serializers,
+│   │                            # views_leads.py, views_stages.py
+│   ├── outreach/                # email: templates, campaigns, send jobs,
+│   │                            # signature card + assets
+│   └── scrapers/                # scraper runner + registry,
+│                                # google_maps/ Scrapy package
 ├── frontend/
 │   ├── public/                  # Leadora logo assets
 │   └── src/

@@ -78,7 +78,7 @@ class SignatureUploadTests(APITestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.asset_dir = Path(self.tmp.name)
-        for target in ('leads.views_signature.SIGNATURE_ASSET_DIR', 'leads.signature.SIGNATURE_ASSET_DIR'):
+        for target in ('outreach.views_signature.SIGNATURE_ASSET_DIR', 'outreach.signature.SIGNATURE_ASSET_DIR'):
             patcher = patch(target, self.asset_dir)
             patcher.start()
             self.addCleanup(patcher.stop)

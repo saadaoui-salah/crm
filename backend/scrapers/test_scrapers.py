@@ -8,6 +8,7 @@ from django.test import override_settings
 from rest_framework.test import APITestCase, APITransactionTestCase
 
 from .models import ScraperRun
+from .scraper_runner import parse_log_items
 from .scraper_registry import (
     ScraperConfigurationError,
     build_argv,
@@ -27,7 +28,7 @@ class RegistryTests(APITestCase):
             resolve_script('../outside.py')
 
     def test_resolve_repo_script_stays_inside_repository(self):
-        resolved = resolve_repo_script('leads/scrapers/google_maps/run.py')
+        resolved = resolve_repo_script('scrapers/google_maps/run.py')
         self.assertTrue(resolved.is_file())
         with self.assertRaises(ScraperConfigurationError):
             resolve_repo_script('../../outside.py')
@@ -45,7 +46,7 @@ class RegistryTests(APITestCase):
         )
         self.assertEqual(argv[0], sys.executable)
         self.assertTrue(
-            argv[1].endswith(str(Path('leads') / 'scrapers' / 'google_maps' / 'run.py'))
+            argv[1].endswith(str(Path('scrapers') / 'google_maps' / 'run.py'))
         )
         self.assertIn('--query', argv)
         self.assertIn('coffee shops', argv)
@@ -89,7 +90,7 @@ class RegistryTests(APITestCase):
             'arg_style': 'flag',
             'args_spec': [{'name': 'required_arg', 'label': 'Required', 'default': None, 'required': True}],
         }
-        with patch('leads.scraper_registry.SCRAPER_DEFINITIONS', [definition]):
+        with patch('scrapers.scraper_registry.SCRAPER_DEFINITIONS', [definition]):
             response = self.client.post('/api/scrapers/99/run/', {'args': {}}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertIn('required_arg', response.json()['detail'])
@@ -127,13 +128,65 @@ class RegistryTests(APITestCase):
         )
 
 
+class LogItemParsingTests(APITestCase):
+    def test_parses_item_dicts_and_skips_crawl_stats(self):
+        log = (
+            '2026-01-01 [scrapy.core.scraper] DEBUG: Scraped from <200 https://x>\n'
+            "{'name': 'Black Fox Coffee',\n"
+            " 'phone': None,\n"
+            " 'rating': 4.5}\n"
+            "{'downloader/request_count': 2,\n"
+            " 'start_time': '2026-01-01'}\n"
+        )
+        items = parse_log_items(log)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(
+            items[0],
+            {'name': 'Black Fox Coffee', 'phone': None, 'rating': 4.5},
+        )
+
+    def test_respects_limit_and_stringifies_nested_values(self):
+        log = '\n'.join("{'id': %d,\n 'tags': ['a', 'b']}" % index for index in range(5))
+        items = parse_log_items(log, limit=2)
+        self.assertEqual(len(items), 2)
+        self.assertEqual(items[0]['id'], 0)
+        self.assertEqual(items[0]['tags'], "['a', 'b']")
+
+    def test_parses_json_lines(self):
+        log = '{"name": "Json listing", "phone": null, "tags": ["a"]}'
+        items = parse_log_items(log)
+        self.assertEqual(items[0]['name'], 'Json listing')
+        self.assertIsNone(items[0]['phone'])
+
+    def test_ignores_scrapy_startup_and_settings_dumps(self):
+        log = (
+            "{'lxml': '6.1.0',\n"
+            " 'Twisted': '26.4.0',\n"
+            " 'Platform': 'Windows'}\n"
+            "{'BOT_NAME': 'leadora_google_maps',\n"
+            " 'LOG_LEVEL': 'INFO'}\n"
+            "{'name': 'Real listing',\n"
+            " 'phone': '555'}\n"
+        )
+        items = parse_log_items(log)
+        self.assertEqual([item['name'] for item in items], ['Real listing'])
+
+    def test_ignores_truncated_first_item(self):
+        log = " 'website': 'https://x.com/'}\n{'name': 'Complete'}"
+        items = parse_log_items(log)
+        self.assertEqual([item['name'] for item in items], ['Complete'])
+
+
+
 @override_settings()
 class ProcessLifecycleTests(APITransactionTestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.settings_override = override_settings(SCRAPERS_DIR=str(self.root))
+        self.settings_override = override_settings(
+            SCRAPERS_DIR=str(self.root), BASE_DIR=str(self.root)
+        )
         self.settings_override.enable()
         self.addCleanup(self.settings_override.disable)
 
@@ -148,7 +201,7 @@ class ProcessLifecycleTests(APITransactionTestCase):
             'arg_style': 'flag',
             'args_spec': [],
         }
-        patcher = patch('leads.scraper_registry.SCRAPER_DEFINITIONS', [definition])
+        patcher = patch('scrapers.scraper_registry.SCRAPER_DEFINITIONS', [definition])
         patcher.start()
         self.addCleanup(patcher.stop)
 

@@ -25,7 +25,7 @@ from .email_campaigns import (
     send_email_message,
     tracking_image_url,
 )
-from .models import Lead
+from leads.models import Lead
 from .signature import render_signature_text
 
 MAX_JOBS = 50

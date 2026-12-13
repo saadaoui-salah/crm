@@ -19,7 +19,8 @@ from .email_campaigns import (
     smtp_mode,
     valid_email_address,
 )
-from .models import EmailTemplate, Lead
+from .models import EmailTemplate
+from leads.models import Lead
 from .send_jobs import job_snapshot, start_send_job
 from .serializers import BulkEmailSendSerializer, EmailTemplateSerializer
 from .signature import (

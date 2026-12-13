@@ -1,13 +1,6 @@
 from django.contrib import admin
 
-from .models import EmailSignature, EmailTemplate, Lead, ScraperRun, Stage
-
-
-@admin.register(EmailTemplate)
-class EmailTemplateAdmin(admin.ModelAdmin):
-    list_display = ('name', 'subject', 'updated_at')
-    search_fields = ('name', 'subject', 'body')
-    ordering = ('name',)
+from .models import Lead, Stage
 
 
 @admin.register(Stage)
@@ -50,15 +43,3 @@ class LeadAdmin(admin.ModelAdmin):
         'business_category',
     )
     ordering = ('stage__position', 'order', '-created_at')
-
-
-@admin.register(ScraperRun)
-class ScraperRunAdmin(admin.ModelAdmin):
-    list_display = ('scraper_name', 'status', 'exit_code', 'started_at', 'finished_at')
-    list_filter = ('status', 'scraper_id')
-    ordering = ('-started_at', '-id')
-
-
-@admin.register(EmailSignature)
-class EmailSignatureAdmin(admin.ModelAdmin):
-    list_display = ('name', 'role', 'company', 'email', 'updated_at')

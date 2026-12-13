@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import json
 import logging
 import subprocess
 import threading
@@ -55,6 +57,81 @@ def read_log_tail(log_path: str, limit: int = LOG_TAIL_BYTES) -> str:
     return data.decode('utf-8', errors='replace')
 
 
+ITEM_LIMIT = 100
+# Infrastructure dicts that appear in logs but are not scraped records.
+NOISE_KEYS = {
+    'start_time',
+    'finish_time',
+    'finish_reason',
+    'elapsed_time_seconds',
+    'lxml',
+    'libxml2',
+    'Twisted',
+    'Python',
+    'Platform',
+    'pyOpenSSL',
+    'cryptography',
+    'BOT_NAME',
+}
+
+
+def _looks_like_item(value: dict) -> bool:
+    keys = {str(key) for key in value}
+    if NOISE_KEYS.intersection(keys):
+        return False
+    # Scrapy's settings dump is almost entirely UPPER_CASE names.
+    upper = sum(1 for key in keys if key.isupper())
+    return upper * 2 < len(keys)
+
+
+def _json_safe(value):
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+def _read_dict_block(lines, start):
+    """Parse one multi-line dict/JSON object starting at ``lines[start]``."""
+    chunk = []
+    for index in range(start, min(start + 200, len(lines))):
+        chunk.append(lines[index])
+        text = '\n'.join(chunk)
+        if not text.rstrip().endswith('}'):
+            continue
+        try:
+            value = json.loads(text)
+        except ValueError:
+            try:
+                value = ast.literal_eval(text)
+            except (ValueError, SyntaxError):
+                continue
+        if isinstance(value, dict):
+            return value, index
+    return None, start
+
+
+def parse_log_items(text, limit: int = ITEM_LIMIT) -> list[dict]:
+    """Auto-detect scraped item dicts in a log tail (works for any scraper).
+
+    Scrapy logs each yielded item as a pretty-printed Python dict; other
+    scrapers can print JSON objects the same way. The crawl summary dict is
+    skipped using its well-known keys.
+    """
+    lines = str(text or '').splitlines()
+    items = []
+    index = 0
+    while index < len(lines):
+        if lines[index].strip().startswith('{'):
+            value, end = _read_dict_block(lines, index)
+            if value is not None and _looks_like_item(value):
+                items.append({str(key): _json_safe(val) for key, val in value.items()})
+                if len(items) >= limit:
+                    break
+                index = end
+        index += 1
+    return items
+
+
 def has_running(scraper_id: int) -> bool:
     return ScraperRun.objects.filter(
         scraper_id=scraper_id, status=ScraperRun.STATUS_RUNNING
@@ -83,11 +160,11 @@ def start_run(definition: dict, supplied_args: dict | None) -> ScraperRun:
         args=args,
         status=ScraperRun.STATUS_RUNNING,
     )
-    log_path = log_directory() / f'run_{run.pk}.log'
+    log_path = log_directory() / f'run_{run.pk}_{timezone.now():%Y%m%d_%H%M%S}.log'
     run.log_path = str(log_path)
     run.save(update_fields=['log_path'])
 
-    handle = log_path.open('ab')
+    handle = log_path.open('wb')
     try:
         process = subprocess.Popen(
             argv,
@@ -173,8 +250,13 @@ def ensure_stale_runs_marked() -> int:
     return mark_stale_runs()
 
 
-def serialize_run(run: ScraperRun, tail_limit: int = LOG_TAIL_BYTES) -> dict:
-    return {
+def serialize_run(
+    run: ScraperRun,
+    tail_limit: int = LOG_TAIL_BYTES,
+    include_items: bool = False,
+) -> dict:
+    log_tail = read_log_tail(run.log_path, tail_limit)
+    data = {
         'id': run.pk,
         'scraper_id': run.scraper_id,
         'scraper_name': run.scraper_name,
@@ -183,8 +265,11 @@ def serialize_run(run: ScraperRun, tail_limit: int = LOG_TAIL_BYTES) -> dict:
         'started_at': run.started_at,
         'finished_at': run.finished_at,
         'exit_code': run.exit_code,
-        'log_tail': read_log_tail(run.log_path, tail_limit),
+        'log_tail': log_tail,
     }
+    if include_items:
+        data['items'] = parse_log_items(log_tail)
+    return data
 
 
 def default_definition_or_none(scraper_id):

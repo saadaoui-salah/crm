@@ -31,3 +31,7 @@ COOKIES_ENABLED = True
 HTTPCACHE_ENABLED = False
 TELNETCONSOLE_ENABLED = False
 LOG_LEVEL = "INFO"
+
+ITEM_PIPELINES = {
+    "scrapers.google_maps.pipelines.JsonLinesPipeline": 300,
+}

@@ -132,7 +132,7 @@ export default function AppLayout() {
         </main>
       </div>
 
-      <Toaster richColors position="top-right" />
+      <Toaster richColors position="top-right" closeButton />
     </div>
   )
 }

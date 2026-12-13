@@ -29,7 +29,7 @@ SCRAPER_DEFINITIONS = [
             'Crawl Google Maps business listings (rating, website, phone, address, '
             'categories) with optional contact enrichment from business websites.'
         ),
-        'repo_script': 'leads/scrapers/google_maps/run.py',
+        'repo_script': 'scrapers/google_maps/run.py',
         'command': [PYTHON],
         'arg_style': 'flag',
         'args_spec': [

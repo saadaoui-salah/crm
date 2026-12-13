@@ -1,8 +1,8 @@
 """Run the Google Maps listings spider from inside the Leadora repo.
 
 Examples:
-    python backend/leads/scrapers/google_maps/run.py --query "coffee shops" --location "Austin, TX"
-    python backend/leads/scrapers/google_maps/run.py --query "dentists" --location "Miami, FL" \
+    python backend/scrapers/google_maps/run.py --query "coffee shops" --location "Austin, TX"
+    python backend/scrapers/google_maps/run.py --query "dentists" --location "Miami, FL" \
         --max_places 100 --enrich_contacts false
 
 Results are written as one JSON file per run under ``backend/output/google_maps/``
@@ -15,7 +15,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-BACKEND_DIR = Path(__file__).resolve().parents[3]
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
@@ -64,8 +64,8 @@ def main(argv=None):
     from scrapy.crawler import CrawlerProcess
     from scrapy.settings import Settings
 
-    from leads.scrapers.google_maps import settings as gmaps_settings
-    from leads.scrapers.google_maps.spider import GoogleMapsSpider
+    from scrapers.google_maps import settings as gmaps_settings
+    from scrapers.google_maps.spider import GoogleMapsSpider
 
     output_dir = (
         Path(args.output_dir).expanduser().resolve()

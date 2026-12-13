@@ -29,7 +29,7 @@ Salah"""
 
 
 def seed_template(apps, schema_editor):
-    EmailTemplate = apps.get_model('leads', 'EmailTemplate')
+    EmailTemplate = apps.get_model('outreach', 'EmailTemplate')
     EmailTemplate.objects.get_or_create(
         name=TEMPLATE_NAME,
         defaults={'subject': SUBJECT, 'body': BODY},
@@ -37,5 +37,5 @@ def seed_template(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [('leads', '0002_emailtemplate')]
+    dependencies = [('outreach', '0001_initial')]
     operations = [migrations.RunPython(seed_template, migrations.RunPython.noop)]

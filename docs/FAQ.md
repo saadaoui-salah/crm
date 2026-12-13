@@ -46,7 +46,7 @@ yourself work; real campaigns need a public URL. See
 
 **8. Where do scraper scripts live?**
 The Google Maps spider is inside this repo at
-`backend/leads/scrapers/google_maps/`. Additional scripts can sit in an
+`backend/scrapers/google_maps/`. Additional scripts can sit in an
 external directory (default `C:\Users\info\coding\sc_projects\scrapers`);
 both are executed as subprocesses by the runner and surface on `/scrapers`
 with status and log tails. See [SCRAPERS.md](SCRAPERS.md) and

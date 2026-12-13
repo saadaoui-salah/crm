@@ -72,7 +72,7 @@ class ScraperRunDetailView(APIView):
         run = ScraperRun.objects.filter(pk=run_id).first()
         if run is None:
             return Response({'detail': 'Run not found.'}, status=status.HTTP_404_NOT_FOUND)
-        return Response(serialize_run(run, LOG_DETAIL_TAIL_BYTES))
+        return Response(serialize_run(run, LOG_DETAIL_TAIL_BYTES, include_items=True))
 
 
 class ScraperRunStopView(APIView):

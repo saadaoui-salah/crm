@@ -4,7 +4,8 @@ from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from .email_campaigns import GMAIL_SEND_AUTHORIZATION_ERROR, GmailSendUnavailable
-from .models import EmailTemplate, Lead, Stage
+from .models import EmailTemplate
+from leads.models import Lead, Stage
 
 BULK_URL = '/api/email/send-bulk/'
 
@@ -88,7 +89,7 @@ class BulkEmailTests(APITestCase):
     def setUp(self):
         self.template = make_template()
 
-    @patch('leads.views.get_gmail_service')
+    @patch('outreach.views.get_gmail_service')
     def test_dry_run_does_not_send_or_mutate(self, mock_service):
         lead = make_lead(website='https://acme.example.com')
         response = self.client.post(
@@ -116,8 +117,8 @@ class BulkEmailTests(APITestCase):
         self.assertFalse(lead.email_sent)
 
     @override_settings(EMAIL_SEND_JOBS_INLINE=True)
-    @patch('leads.send_jobs.send_email_message')
-    @patch('leads.views.get_gmail_service')
+    @patch('outreach.send_jobs.send_email_message')
+    @patch('outreach.views.get_gmail_service')
     def test_send_marks_lead_and_embeds_tracking_pixel(self, mock_service, mock_send):
         mock_send.return_value = {'id': 'm1', 'threadId': 't1'}
         lead = make_lead()
@@ -159,8 +160,8 @@ class BulkEmailTests(APITestCase):
         self.assertTrue(lead.email_tracking_token)
 
     @override_settings(EMAIL_SEND_JOBS_INLINE=True)
-    @patch('leads.send_jobs.send_email_message')
-    @patch('leads.views.get_gmail_service')
+    @patch('outreach.send_jobs.send_email_message')
+    @patch('outreach.views.get_gmail_service')
     def test_skips_no_email_seen_and_duplicate_addresses(self, mock_service, mock_send):
         mock_send.return_value = {'id': 'm1'}
         make_lead(email='', contact_name='No Email')
@@ -186,7 +187,7 @@ class BulkEmailTests(APITestCase):
         sent_to = {call.kwargs['to_email'] for call in mock_send.call_args_list}
         self.assertEqual(sent_to, {'dupe@example.com', eligible.email})
 
-    @patch('leads.views.get_gmail_service')
+    @patch('outreach.views.get_gmail_service')
     def test_already_sent_can_be_included_explicitly(self, mock_service):
         lead = make_lead(email='followup@example.com', email_sent=True)
         response = self.client.post(
@@ -204,8 +205,8 @@ class BulkEmailTests(APITestCase):
         mock_service.assert_not_called()
 
     @override_settings(EMAIL_SEND_JOBS_INLINE=True)
-    @patch('leads.send_jobs.send_email_message')
-    @patch('leads.views.get_gmail_service')
+    @patch('outreach.send_jobs.send_email_message')
+    @patch('outreach.views.get_gmail_service')
     def test_partial_failure_keeps_success_and_records_sanitized_error(self, mock_service, mock_send):
         first = make_lead(email='first@example.com')
         second = make_lead(email='second@example.com')
@@ -248,7 +249,7 @@ class BulkEmailTests(APITestCase):
             self.assertEqual(response.status_code, 400)
             self.assertIn('delay_seconds', response.json())
 
-    @patch('leads.views.get_gmail_service')
+    @patch('outreach.views.get_gmail_service')
     def test_auth_unavailable_returns_502_without_mutation(self, mock_service):
         mock_service.side_effect = GmailSendUnavailable(GMAIL_SEND_AUTHORIZATION_ERROR)
         lead = make_lead()
@@ -263,7 +264,7 @@ class BulkEmailTests(APITestCase):
         self.assertFalse(lead.email_sent)
         self.assertEqual(lead.email_last_error, '')
 
-    @patch('leads.views.get_gmail_service')
+    @patch('outreach.views.get_gmail_service')
     def test_limit_truncates_batch(self, mock_service):
         for index in range(3):
             make_lead(email=f'lead{index}@example.com')
@@ -321,7 +322,7 @@ class BulkEmailTests(APITestCase):
         )
         self.assertEqual(unknown_template.status_code, 404)
 
-    @patch('leads.views.get_gmail_service')
+    @patch('outreach.views.get_gmail_service')
     def test_invalid_recipient_address_is_not_sent(self, mock_service):
         lead = make_lead(email='bad@example.com\r\nBcc: attacker@example.com')
         response = self.client.post(

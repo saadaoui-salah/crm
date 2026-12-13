@@ -42,6 +42,8 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
     'leads',
+    'outreach',
+    'scrapers',
 ]
 
 MIDDLEWARE = [

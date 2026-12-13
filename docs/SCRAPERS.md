@@ -3,7 +3,7 @@
 The CRM does not scrape websites itself. It **runs scraper scripts** as
 subprocesses and shows their progress on the **`/scrapers`** page. The
 **Google Maps** spider ships inside this repository
-(`backend/leads/scrapers/google_maps/`); other scraper scripts can come from
+(`backend/scrapers/google_maps/`); other scraper scripts can come from
 an external directory (`SCRAPERS_DIR`).
 
 ```
