@@ -8,3 +8,4 @@ google-auth-oauthlib==1.4.0
 pillow==13.0.0
 requests==2.34.2
 gunicorn==26.0.0
+scrapy==2.16.0

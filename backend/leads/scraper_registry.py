@@ -29,16 +29,16 @@ SCRAPER_DEFINITIONS = [
             'Crawl Google Maps business listings (rating, website, phone, address, '
             'categories) with optional contact enrichment from business websites.'
         ),
-        'script': 'core/spiders/google_maps.py',
-        'command': [PYTHON, '-m', 'scrapy', 'crawl', 'google_maps'],
-        'arg_style': 'scrapy',
+        'repo_script': 'leads/scrapers/google_maps/run.py',
+        'command': [PYTHON],
+        'arg_style': 'flag',
         'args_spec': [
             {'name': 'query', 'label': 'Search query', 'default': 'coffee shops', 'required': True},
             {'name': 'location', 'label': 'Location', 'default': 'Austin, TX', 'required': False},
             {'name': 'max_places', 'label': 'Max listings', 'default': 50, 'required': False},
             {'name': 'max_pages', 'label': 'Max search pages (20 each)', 'default': 5, 'required': False},
-            {'name': 'download_images', 'label': 'Download cover images', 'default': False, 'required': False},
-            {'name': 'enrich_contacts', 'label': 'Enrich contacts from websites', 'default': True, 'required': False},
+            {'name': 'download_images', 'label': 'Download cover images', 'default': False, 'required': False, 'bool_style': 'value'},
+            {'name': 'enrich_contacts', 'label': 'Enrich contacts from websites', 'default': True, 'required': False, 'bool_style': 'value'},
         ],
     },
 ]
@@ -86,6 +86,19 @@ def resolve_script(relative_path: str) -> Path:
     return candidate
 
 
+def resolve_repo_script(relative_path: str) -> Path:
+    """Resolve a script shipped inside this repository (settings.BASE_DIR)."""
+    root = Path(settings.BASE_DIR).resolve()
+    candidate = (root / relative_path).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError as exc:
+        raise ScraperConfigurationError(
+            f'Scraper script escapes the repository: {relative_path}'
+        ) from exc
+    return candidate
+
+
 def _coerce(spec: dict, value):
     default = spec.get('default')
     if isinstance(default, bool):
@@ -126,8 +139,12 @@ def build_argv(definition: dict, args: dict) -> list[str]:
     script = None
     if definition.get('script'):
         script = resolve_script(definition['script'])
-        if not script.is_file():
-            raise ScraperConfigurationError(f'Scraper script not found: {definition["script"]}')
+    elif definition.get('repo_script'):
+        script = resolve_repo_script(definition['repo_script'])
+    if script is not None and not script.is_file():
+        raise ScraperConfigurationError(
+            f'Scraper script not found: {definition.get("script") or definition.get("repo_script")}'
+        )
 
     argv = []
     for part in definition.get('command', [PYTHON]):
@@ -142,7 +159,9 @@ def build_argv(definition: dict, args: dict) -> list[str]:
         if style == 'scrapy':
             argv.extend(['-a', f'{name}={value}'])
         elif isinstance(spec.get('default'), bool):
-            if value:
+            if spec.get('bool_style') == 'value':
+                argv.extend([f'--{name}', 'true' if value else 'false'])
+            elif value:
                 argv.append(f'--{name}')
         else:
             argv.extend([f'--{name}', str(value)])

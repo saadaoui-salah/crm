@@ -1,3 +1,4 @@
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -11,6 +12,7 @@ from .scraper_registry import (
     ScraperConfigurationError,
     build_argv,
     get_definition,
+    resolve_repo_script,
     resolve_script,
 )
 
@@ -24,19 +26,35 @@ class RegistryTests(APITestCase):
         with self.assertRaises(ScraperConfigurationError):
             resolve_script('../outside.py')
 
-    def test_build_argv_for_scrapy_spider(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / 'core' / 'spiders' / 'google_maps.py'
-            script.parent.mkdir(parents=True)
-            script.write_text('', encoding='utf-8')
-            with override_settings(SCRAPERS_DIR=tmp):
-                definition = get_definition(1)
-                argv = build_argv(definition, {'query': 'coffee shops', 'max_places': 5})
-        self.assertIn('scrapy', argv)
-        self.assertIn('google_maps', argv)
-        self.assertIn('-a', argv)
-        self.assertIn('query=coffee shops', argv)
-        self.assertIn('max_places=5', argv)
+    def test_resolve_repo_script_stays_inside_repository(self):
+        resolved = resolve_repo_script('leads/scrapers/google_maps/run.py')
+        self.assertTrue(resolved.is_file())
+        with self.assertRaises(ScraperConfigurationError):
+            resolve_repo_script('../../outside.py')
+
+    def test_build_argv_for_repo_scraper(self):
+        definition = get_definition(1)
+        argv = build_argv(
+            definition,
+            {
+                'query': 'coffee shops',
+                'max_places': 5,
+                'download_images': True,
+                'enrich_contacts': False,
+            },
+        )
+        self.assertEqual(argv[0], sys.executable)
+        self.assertTrue(
+            argv[1].endswith(str(Path('leads') / 'scrapers' / 'google_maps' / 'run.py'))
+        )
+        self.assertIn('--query', argv)
+        self.assertIn('coffee shops', argv)
+        self.assertIn('--max_places', argv)
+        self.assertIn('5', argv)
+        self.assertIn('--download_images', argv)
+        self.assertIn('true', argv)
+        self.assertIn('--enrich_contacts', argv)
+        self.assertIn('false', argv)
 
     def test_list_returns_definitions(self):
         response = self.client.get(SCRAPERS_URL)

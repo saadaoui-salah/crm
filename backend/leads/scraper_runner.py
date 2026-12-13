@@ -68,8 +68,13 @@ def start_run(definition: dict, supplied_args: dict | None) -> ScraperRun:
         raise ScraperBusy('Scraper is already running.')
 
     root = scrapers_dir()
-    if not root.is_dir():
-        raise FileNotFoundError(f'Scrapers directory not found: {root}')
+    if definition.get('script'):
+        cwd = root
+        if not cwd.is_dir():
+            raise FileNotFoundError(f'Scrapers directory not found: {cwd}')
+    else:
+        # In-repo scrapers run from the backend so ``leads`` imports resolve.
+        cwd = Path(settings.BASE_DIR)
     argv = build_argv(definition, args)
 
     run = ScraperRun.objects.create(
@@ -86,7 +91,7 @@ def start_run(definition: dict, supplied_args: dict | None) -> ScraperRun:
     try:
         process = subprocess.Popen(
             argv,
-            cwd=str(root),
+            cwd=str(cwd),
             stdin=subprocess.DEVNULL,
             stdout=handle,
             stderr=subprocess.STDOUT,

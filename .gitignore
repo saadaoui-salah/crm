@@ -32,3 +32,6 @@ Thumbs.db
 
 # Generated knowledge graph
 graphify-out/
+
+# Scraper output (JSON results, downloaded images)
+backend/output/

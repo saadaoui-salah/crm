@@ -79,13 +79,14 @@ Everything listed under *Available today* is implemented in this repository.
 - Seven stages are seeded on migrate; a stage holding leads cannot be deleted.
 
 #### Google Maps lead collection
-- A scraper runner executes Python scraper scripts from your configured
-  `SCRAPERS_DIR` as subprocesses, with argument specs, run history,
+- The **Google Maps** Scrapy spider ships inside this repository at
+  `backend/leads/scrapers/google_maps/`. Run it directly with
+  `python backend/leads/scrapers/google_maps/run.py --query "coffee shops" --location "Austin, TX"`;
+  results are written as JSON under `backend/output/google_maps/`.
+- The Scrapers page can launch it too, with argument specs (`query`, `location`,
+  `max_places`, `max_pages`, image download, contact enrichment), run history,
   status (`running` / `finished` / `failed` / `stopped`), stop control and log tails.
-- The registry ships with the **Google Maps** Scrapy spider (`query`,
-  `location`, `max_places`, `max_pages`, image download, contact enrichment).
-- Google Maps scraping itself lives in the external scrapers project, not in
-  this repository.
+- Additional scraper scripts can still be executed from `SCRAPERS_DIR` as subprocesses.
 
 #### Email outreach automation
 - Reusable templates with `[Company Name]`, `[First Name]`, `[Website]`,
