@@ -197,7 +197,7 @@ export function EmailCampaigns({ leads, loading, error, onRefresh }: EmailCampai
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">Email Campaigns</h2>
+          <h1 className="text-xl font-semibold">Email Campaigns</h1>
           <p className="text-sm text-muted-foreground">
             Track seen / not seen and send template emails in bulk.
           </p>

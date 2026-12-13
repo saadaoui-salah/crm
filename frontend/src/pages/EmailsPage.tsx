@@ -32,19 +32,11 @@ export function EmailsPage() {
   }, [loadLeads])
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold">Emails</h1>
-        <p className="text-sm text-muted-foreground">
-          Bulk email campaigns with open tracking.
-        </p>
-      </div>
-      <EmailCampaigns
-        leads={leads}
-        loading={loading}
-        error={error}
-        onRefresh={loadLeads}
-      />
-    </div>
+    <EmailCampaigns
+      leads={leads}
+      loading={loading}
+      error={error}
+      onRefresh={loadLeads}
+    />
   )
 }
