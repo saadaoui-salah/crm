@@ -70,6 +70,8 @@ Everything listed under *Available today* is implemented in this repository.
 - Server-side paginated lead pool (`GET /api/leads/pool/`) with `category`,
   `has_email`, `has_website`, `has_phone` and free-text `search` filters.
 - Distinct category list, bulk move into any stage, full CRUD.
+- CSV import as a background job (progress polling, per-row error report)
+  and CSV export honoring the active filters.
 - Per-lead email state: sent, seen, open count, last template, last error.
 
 #### Kanban pipelines
@@ -332,13 +334,13 @@ Implemented:
 - [x] Open tracking pixel and per-lead email status
 - [x] Signature settings, HTML preview and portrait/logo uploads
 - [x] Scraper runner with run history, stop control and log tails
+- [x] CSV import and export for leads (background import jobs with progress)
 - [x] Docker Compose setup and GitHub Actions CI
 
 Planned / ideas:
 
 - [ ] Authentication and multi-user accounts
 - [ ] PostgreSQL support in addition to SQLite
-- [ ] CSV import and export for leads
 - [ ] Scheduled campaigns and multi-step follow-up sequences
 - [ ] More scraper integrations (LinkedIn, business directories)
 - [ ] Automation rules per pipeline stage
