@@ -9,16 +9,38 @@ interface NavItem {
   to: string
   label: string
   icon: typeof Columns3
+  children?: NavItem[]
 }
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/pipeline', label: 'Pipeline', icon: Columns3 },
-  { to: '/scrapers', label: 'Scrapers', icon: Bot },
-  { to: '/emails', label: 'Emails', icon: Mail },
-  { to: '/leads', label: 'Insert Leads', icon: ListPlus },
-  { to: '/signatures', label: 'Signatures', icon: PenLine },
-  { to: '/templates', label: 'Email Templates', icon: FileText },
+  {
+    to: '/scrapers',
+    label: 'Scrapers',
+    icon: Bot,
+    children: [{ to: '/leads', label: 'Insert Leads', icon: ListPlus }],
+  },
+  {
+    to: '/emails',
+    label: 'Emails',
+    icon: Mail,
+    children: [
+      { to: '/signatures', label: 'Signatures', icon: PenLine },
+      { to: '/templates', label: 'Email Templates', icon: FileText },
+    ],
+  },
 ]
+
+/** Deepest nav label matching the current path (children win over parents). */
+function currentLabel(pathname: string): string {
+  for (const item of NAV_ITEMS) {
+    for (const child of item.children ?? []) {
+      if (pathname.startsWith(child.to)) return child.label
+    }
+    if (pathname.startsWith(item.to)) return item.label
+  }
+  return 'Leadora'
+}
 
 function BrandHeader() {
   return (
@@ -38,26 +60,49 @@ function BrandHeader() {
 }
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+  const { pathname } = useLocation()
+  const itemClass = (isActive: boolean) =>
+    cn(
+      'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-emerald-50/80 transition-colors',
+      'hover:bg-white/10 hover:text-white',
+      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A7F3D0]',
+      isActive && 'bg-white/15 font-semibold text-white',
+    )
+
   return (
     <nav className="flex-1 space-y-1 px-2" aria-label="Main navigation">
-      {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-        <NavLink
-          key={to}
-          to={to}
-          onClick={onNavigate}
-          className={({ isActive }) =>
-            cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-emerald-50/80 transition-colors',
-              'hover:bg-white/10 hover:text-white',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A7F3D0]',
-              isActive && 'bg-white/15 font-semibold text-white',
-            )
-          }
-        >
-          <Icon className="size-4 shrink-0" />
-          {label}
-        </NavLink>
-      ))}
+      {NAV_ITEMS.map(({ to, label, icon: Icon, children }) => {
+        const childActive = (children ?? []).some((child) => pathname.startsWith(child.to))
+        return (
+          <div key={to} className="space-y-1">
+            <NavLink
+              to={to}
+              onClick={onNavigate}
+              className={({ isActive }) => itemClass(isActive || childActive)}
+            >
+              <Icon className="size-4 shrink-0" />
+              {label}
+            </NavLink>
+            {children && (
+              <div className="space-y-1 border-l border-white/10 pl-3 ml-4">
+                {children.map((child) => (
+                  <NavLink
+                    key={child.to}
+                    to={child.to}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      cn(itemClass(isActive), 'py-2 text-[13px]')
+                    }
+                  >
+                    <child.icon className="size-3.5 shrink-0" />
+                    {child.label}
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
     </nav>
   )
 }
@@ -123,7 +168,7 @@ export default function AppLayout() {
             <Menu />
           </Button>
           <p className="text-sm font-medium text-muted-foreground">
-            {NAV_ITEMS.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Leadora'}
+            {currentLabel(location.pathname)}
           </p>
         </header>
 
