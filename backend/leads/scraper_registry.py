@@ -41,24 +41,6 @@ SCRAPER_DEFINITIONS = [
             {'name': 'enrich_contacts', 'label': 'Enrich contacts from websites', 'default': True, 'required': False},
         ],
     },
-    {
-        'id': 2,
-        'name': 'Google Maps Discovery',
-        'description': (
-            'Playwright probe that records Google Maps network traffic, HTML and '
-            'screenshots for a search. Useful for debugging the Maps spider.'
-        ),
-        'script': 'discovery/gmaps_discover.py',
-        'command': [PYTHON],
-        'arg_style': 'flag',
-        'args_spec': [
-            {'name': 'query', 'label': 'Search query', 'default': 'coffee shops', 'required': True},
-            {'name': 'location', 'label': 'Location', 'default': 'Austin, TX', 'required': False},
-            {'name': 'hl', 'label': 'Language', 'default': 'en', 'required': False},
-            {'name': 'gl', 'label': 'Country', 'default': 'us', 'required': False},
-            {'name': 'headful', 'label': 'Show browser window', 'default': False, 'required': False},
-        ],
-    },
 ]
 
 

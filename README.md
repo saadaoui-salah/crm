@@ -92,8 +92,7 @@ Everything listed under *Available today* is implemented in this repository.
   `SCRAPERS_DIR` as subprocesses, with argument specs, run history,
   status (`running` / `finished` / `failed` / `stopped`), stop control and log tails.
 - The registry ships with the **Google Maps** Scrapy spider (`query`,
-  `location`, `max_places`, `max_pages`, image download, contact enrichment)
-  and a Google Maps discovery probe.
+  `location`, `max_places`, `max_pages`, image download, contact enrichment).
 - Google Maps scraping itself lives in the external scrapers project, not in
   this repository.
 
@@ -115,7 +114,7 @@ Everything listed under *Available today* is implemented in this repository.
 
 #### Integrations
 - **Gmail API** via OAuth2 (default send mode) or **SMTP** for any provider.
-- External scraper directory (Google Maps spider, discovery probes, your own scripts).
+- External scraper directory (Google Maps spider, your own scripts).
 - Strict asset whitelist for signature images; tracking pixel endpoint.
 
 ### Planned
