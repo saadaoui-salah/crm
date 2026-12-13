@@ -33,14 +33,15 @@ export function matchesEmailSearch(lead: Lead, search: string): boolean {
   if (!query) return true
   const haystack = [
     lead.business_name,
+    lead.company_name,
     lead.contact_name,
-    lead.company,
     lead.email,
     lead.website,
     lead.phone,
-    lead.address,
+    lead.business_address,
+    lead.city,
     lead.business_category,
-    lead.project_title,
+    lead.description,
   ]
     .join(' ')
     .toLowerCase()

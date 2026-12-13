@@ -1,5 +1,14 @@
-import type { Lead, LeadInput, LeadPatch, Stage } from './types'
-import { STAGES } from './types'
+import type {
+  Lead,
+  LeadInput,
+  LeadPatch,
+  ScraperDefinition,
+  ScraperRun,
+  SendJob,
+  Signature,
+  Stage,
+  StageInput,
+} from './types'
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000/api'
 
@@ -16,7 +25,8 @@ export class ApiError extends Error {
   }
 }
 
-export type StagesMap = Record<Stage, number[]>
+/** Lead ids grouped by stage id, e.g. { 3: [12, 7], 4: [9] }. */
+export type StagesMap = Record<number, number[]>
 
 export interface EmailTemplate {
   id: number
@@ -68,19 +78,12 @@ export interface BulkEmailDryRun {
   preview: BulkEmailPreview[]
 }
 
-export interface BulkEmailResult {
-  lead_id: number
-  email: string
-  status: 'sent' | 'failed' | 'skipped'
-  message_id?: string
-  error?: string
-  reason?: string
-}
-
+/** Non-dry-run response: the batch runs in the background (contract v2). */
 export interface BulkEmailSendResponse {
   dry_run: false
-  summary: BulkEmailSummary
-  results: BulkEmailResult[]
+  job_id: number | string
+  total: number
+  state: 'running'
 }
 
 export interface BulkEmailPayload {
@@ -91,11 +94,13 @@ export interface BulkEmailPayload {
   only_unsent: boolean
   limit: number
   dry_run: boolean
+  /** Seconds to wait between sends, 0–3600 (backend default 5). */
+  delay_seconds?: number
 }
 
-export function emptyStagesMap(): StagesMap {
-  const map = {} as StagesMap
-  for (const stage of STAGES) map[stage] = []
+export function emptyStagesMap(stageIds: readonly number[]): StagesMap {
+  const map: StagesMap = {}
+  for (const id of stageIds) map[id] = []
   return map
 }
 
@@ -124,11 +129,13 @@ function extractErrorMessage(body: unknown, fallback: string): string {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response
+  const isFormData = init.body instanceof FormData
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
       headers: {
-        'Content-Type': 'application/json',
+        // Let fetch set the multipart boundary for FormData uploads.
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         ...(init.headers ?? {}),
       },
     })
@@ -158,6 +165,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T
 }
 
+export interface LeadPoolPage {
+  count: number
+  results: Lead[]
+}
+
 export const api = {
   listLeads(): Promise<Lead[]> {
     return request<Lead[]>('/leads/')
@@ -171,11 +183,62 @@ export const api = {
   deleteLead(id: number): Promise<void> {
     return request<void>(`/leads/${id}/`, { method: 'DELETE' })
   },
-  reorder(stages: StagesMap): Promise<Lead[]> {
-    return request<Lead[]>('/leads/reorder/', {
+  reorder(stages: StagesMap): Promise<void> {
+    return request<void>('/leads/reorder/', {
       method: 'POST',
       body: JSON.stringify({ stages }),
     })
+  },
+  leads: {
+    pool(params: {
+      page?: number
+      page_size?: number
+      category?: string
+      has_email?: boolean
+      has_website?: boolean
+      has_phone?: boolean
+      search?: string
+    }): Promise<LeadPoolPage> {
+      const query = new URLSearchParams()
+      if (params.page != null) query.set('page', String(params.page))
+      if (params.page_size != null) query.set('page_size', String(params.page_size))
+      if (params.category) query.set('category', params.category)
+      if (params.has_email) query.set('has_email', 'true')
+      if (params.has_website) query.set('has_website', 'true')
+      if (params.has_phone) query.set('has_phone', 'true')
+      if (params.search) query.set('search', params.search)
+      const suffix = query.toString() ? `?${query.toString()}` : ''
+      return request<LeadPoolPage>(`/leads/pool/${suffix}`)
+    },
+    categories(): Promise<string[]> {
+      return request<string[]>('/leads/categories/')
+    },
+    bulkMove(leadIds: number[], stage: number): Promise<{ updated: number }> {
+      return request<{ updated: number }>('/leads/bulk-move/', {
+        method: 'POST',
+        body: JSON.stringify({ lead_ids: leadIds, stage }),
+      })
+    },
+  },
+  stages: {
+    list(): Promise<Stage[]> {
+      return request<Stage[]>('/stages/')
+    },
+    create(data: StageInput): Promise<Stage> {
+      return request<Stage>('/stages/', { method: 'POST', body: JSON.stringify(data) })
+    },
+    update(id: number, data: Partial<StageInput>): Promise<Stage> {
+      return request<Stage>(`/stages/${id}/`, { method: 'PATCH', body: JSON.stringify(data) })
+    },
+    remove(id: number): Promise<void> {
+      return request<void>(`/stages/${id}/`, { method: 'DELETE' })
+    },
+    reorder(order: number[]): Promise<void> {
+      return request<void>('/stages/reorder/', {
+        method: 'POST',
+        body: JSON.stringify({ order }),
+      })
+    },
   },
   listEmailTemplates(): Promise<EmailTemplate[]> {
     return request<EmailTemplate[]>('/email-templates/')
@@ -202,6 +265,54 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     })
+  },
+  // implemented by feature agent
+  sendJob: {
+    get(jobId: number | string): Promise<SendJob> {
+      return request<SendJob>(`/email/send-jobs/${jobId}/`)
+    },
+  },
+  // implemented by feature agent
+  scrapers: {
+    list(): Promise<{ scrapers: ScraperDefinition[] }> {
+      return request<{ scrapers: ScraperDefinition[] }>('/scrapers/')
+    },
+    run(id: number, args: Record<string, unknown>): Promise<{ run_id: number; status: string }> {
+      return request<{ run_id: number; status: string }>(`/scrapers/${id}/run/`, {
+        method: 'POST',
+        body: JSON.stringify({ args }),
+      })
+    },
+    listRuns(): Promise<ScraperRun[]> {
+      return request<ScraperRun[]>('/scrapers/runs/')
+    },
+    getRun(id: number): Promise<ScraperRun> {
+      return request<ScraperRun>(`/scrapers/runs/${id}/`)
+    },
+    stopRun(runId: number): Promise<void> {
+      return request<void>(`/scrapers/runs/${runId}/stop/`, { method: 'POST' })
+    },
+  },
+  // implemented by feature agent
+  signature: {
+    get(): Promise<Signature> {
+      return request<Signature>('/signature/')
+    },
+    update(data: Signature): Promise<Signature> {
+      return request<Signature>('/signature/', { method: 'PUT', body: JSON.stringify(data) })
+    },
+    /** Returns the rendered signature as an HTML string (backend responds text/html). */
+    preview(): Promise<string> {
+      return request<string>('/signature/preview/')
+    },
+    upload(asset: File, kind: 'portrait' | 'logo'): Promise<{ asset_url: string }> {
+      const form = new FormData()
+      form.append('asset', asset)
+      return request<{ asset_url: string }>(`/signature/upload/?kind=${kind}`, {
+        method: 'POST',
+        body: form,
+      })
+    },
   },
 }
 

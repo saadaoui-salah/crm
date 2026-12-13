@@ -1,9 +1,10 @@
 from unittest.mock import patch
 
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from .email_campaigns import GMAIL_SEND_AUTHORIZATION_ERROR, GmailSendUnavailable
-from .models import EmailTemplate, Lead
+from .models import EmailTemplate, Lead, Stage
 
 BULK_URL = '/api/email/send-bulk/'
 
@@ -12,9 +13,11 @@ def make_lead(**overrides):
     defaults = {
         'contact_name': 'Acme Detailing',
         'business_name': 'Acme Detailing',
-        'project_title': 'Website development for Acme Detailing',
+        'company_name': 'Acme Detailing',
         'email': 'owner@acme.example.com',
     }
+    if 'stage' not in overrides:
+        defaults['stage'] = Stage.objects.order_by('position', 'id').first()
     defaults.update(overrides)
     return Lead.objects.create(**defaults)
 
@@ -112,7 +115,8 @@ class BulkEmailTests(APITestCase):
         lead.refresh_from_db()
         self.assertFalse(lead.email_sent)
 
-    @patch('leads.views.send_rendered_message')
+    @override_settings(EMAIL_SEND_JOBS_INLINE=True)
+    @patch('leads.send_jobs.send_email_message')
     @patch('leads.views.get_gmail_service')
     def test_send_marks_lead_and_embeds_tracking_pixel(self, mock_service, mock_send):
         mock_send.return_value = {'id': 'm1', 'threadId': 't1'}
@@ -123,7 +127,13 @@ class BulkEmailTests(APITestCase):
             format='json',
         )
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(response.json()['summary']['sent'], 1)
+        payload = response.json()
+        self.assertFalse(payload['dry_run'])
+        self.assertEqual(payload['total'], 1)
+        job = self.client.get(f"/api/email/send-jobs/{payload['job_id']}/").json()
+        self.assertEqual(job['state'], 'done')
+        self.assertEqual(job['sent'], 1)
+        self.assertEqual(job['failed'], 0)
         mock_service.assert_called_once()
         mock_send.assert_called_once()
         html_body = mock_send.call_args.kwargs['html_body']
@@ -131,11 +141,11 @@ class BulkEmailTests(APITestCase):
         self.assertIn('.gif?profile=1', html_body)
         self.assertIn('Salah Saadaoui', html_body)
         self.assertIn('Owner / Founder / CEO', html_body)
-        self.assertIn('Webdevs', html_body)
+        self.assertIn('Leadora', html_body)
         self.assertIn('salahsaadaoui8@gmail.com', html_body)
         plain_body = mock_send.call_args.kwargs['plain_body']
         self.assertIn('Salah Saadaoui', plain_body)
-        self.assertIn('Webdevs', plain_body)
+        self.assertIn('Leadora', plain_body)
 
         lead.refresh_from_db()
         self.assertTrue(lead.email_sent)
@@ -148,7 +158,8 @@ class BulkEmailTests(APITestCase):
         self.assertEqual(lead.email_send_count, 1)
         self.assertTrue(lead.email_tracking_token)
 
-    @patch('leads.views.send_rendered_message')
+    @override_settings(EMAIL_SEND_JOBS_INLINE=True)
+    @patch('leads.send_jobs.send_email_message')
     @patch('leads.views.get_gmail_service')
     def test_skips_no_email_seen_and_duplicate_addresses(self, mock_service, mock_send):
         mock_send.return_value = {'id': 'm1'}
@@ -192,7 +203,8 @@ class BulkEmailTests(APITestCase):
         self.assertEqual(response.json()['summary']['batch'], 1)
         mock_service.assert_not_called()
 
-    @patch('leads.views.send_rendered_message')
+    @override_settings(EMAIL_SEND_JOBS_INLINE=True)
+    @patch('leads.send_jobs.send_email_message')
     @patch('leads.views.get_gmail_service')
     def test_partial_failure_keeps_success_and_records_sanitized_error(self, mock_service, mock_send):
         first = make_lead(email='first@example.com')
@@ -204,15 +216,37 @@ class BulkEmailTests(APITestCase):
             format='json',
         )
         self.assertEqual(response.status_code, 200, response.content)
-        summary = response.json()['summary']
-        self.assertEqual(summary['sent'], 1)
-        self.assertEqual(summary['failed'], 1)
+        job = self.client.get(f"/api/email/send-jobs/{response.json()['job_id']}/").json()
+        self.assertEqual(job['state'], 'done')
+        self.assertEqual(job['sent'], 1)
+        self.assertEqual(job['failed'], 1)
         first.refresh_from_db()
         second.refresh_from_db()
         self.assertTrue(first.email_sent)
         self.assertFalse(second.email_sent)
         self.assertEqual(second.email_last_error, 'Gmail send failed')
         self.assertNotIn('raw gmail details', response.content.decode())
+        self.assertNotIn('raw gmail details', str(job['errors']))
+
+    def test_send_job_unknown_id_returns_404(self):
+        response = self.client.get('/api/email/send-jobs/does-not-exist/')
+        self.assertEqual(response.status_code, 404)
+
+    def test_delay_seconds_bounds(self):
+        lead = make_lead()
+        for value in (-1, 3601):
+            response = self.client.post(
+                BULK_URL,
+                {
+                    'template_id': self.template.id,
+                    'lead_ids': [lead.id],
+                    'delay_seconds': value,
+                    'dry_run': True,
+                },
+                format='json',
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('delay_seconds', response.json())
 
     @patch('leads.views.get_gmail_service')
     def test_auth_unavailable_returns_502_without_mutation(self, mock_service):

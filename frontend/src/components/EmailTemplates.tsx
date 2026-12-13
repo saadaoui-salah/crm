@@ -1,7 +1,7 @@
 import type * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { FileText, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   api,
   getErrorMessage,
@@ -24,7 +24,7 @@ import { Textarea } from '@/components/ui/textarea'
 
 const EMPTY_FORM: EmailTemplateInput = { name: '', subject: '', body: '' }
 
-function TemplateEditorDialog({
+export function TemplateEditorDialog({
   open,
   onOpenChange,
   template,
@@ -126,10 +126,13 @@ function TemplateEditorDialog({
   )
 }
 
-export function EmailTemplates() {
-  const [open, setOpen] = useState(false)
+/**
+ * Full template management panel (list + create/edit + delete).
+ * Rendered inline by the Email Templates page.
+ */
+export function TemplatesPanel() {
   const [templates, setTemplates] = useState<EmailTemplate[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<EmailTemplate | null>(null)
@@ -148,8 +151,8 @@ export function EmailTemplates() {
   }, [])
 
   useEffect(() => {
-    if (open) void loadTemplates()
-  }, [open, loadTemplates])
+    void loadTemplates()
+  }, [loadTemplates])
 
   async function handleSave(values: EmailTemplateInput, id?: number) {
     if (id) await api.updateEmailTemplate(id, values)
@@ -165,97 +168,86 @@ export function EmailTemplates() {
   }
 
   return (
-    <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <FileText />
-        <span className="hidden sm:inline">Email Templates</span>
-      </Button>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Create reusable messages. Available placeholders: <code>[Company Name]</code>,{' '}
+          <code>[First Name]</code>.
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            setEditing(null)
+            setEditorOpen(true)
+          }}
+        >
+          <Plus />
+          New template
+        </Button>
+      </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Email templates</DialogTitle>
-            <DialogDescription>
-              Create reusable messages. Available placeholders: <code>[Company Name]</code>,{' '}
-              <code>[First Name]</code>.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setEditing(null)
-                setEditorOpen(true)
-              }}
-            >
-              <Plus />
-              New template
-            </Button>
-          </div>
-
-          {loading ? (
-            <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
-              Loading templates...
-            </p>
-          ) : error ? (
-            <div className="rounded-lg border border-destructive/30 p-4 text-sm">
-              <p className="text-destructive">{error}</p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={() => void loadTemplates()}>
-                Retry
-              </Button>
-            </div>
-          ) : templates.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-              No templates yet. Create your first template.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {templates.map((template) => (
-                <article key={template.id} className="rounded-xl border bg-card p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="font-semibold">{template.name}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground break-words">{template.subject}</p>
-                    </div>
-                    <div className="flex shrink-0 gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Edit ${template.name}`}
-                        onClick={() => {
-                          setEditing(template)
-                          setEditorOpen(true)
-                        }}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-destructive hover:text-destructive"
-                        aria-label={`Delete ${template.name}`}
-                        onClick={() => setDeleteTarget(template)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </div>
-                  <details className="mt-3">
-                    <summary className="cursor-pointer text-sm text-muted-foreground">View body</summary>
-                    <pre className="mt-3 max-h-72 overflow-y-auto rounded-lg bg-muted p-3 font-sans text-sm whitespace-pre-wrap break-words">
-                      {template.body}
-                    </pre>
-                  </details>
-                </article>
-              ))}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {loading ? (
+        <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
+          Loading templates...
+        </p>
+      ) : error ? (
+        <div className="rounded-lg border border-destructive/30 p-4 text-sm">
+          <p className="text-destructive">{error}</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => void loadTemplates()}>
+            Retry
+          </Button>
+        </div>
+      ) : templates.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+          No templates yet. Create your first template.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {templates.map((template) => (
+            <article key={template.id} className="rounded-xl border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="font-semibold">{template.name}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground break-words">
+                    {template.subject}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Edit ${template.name}`}
+                    onClick={() => {
+                      setEditing(template)
+                      setEditorOpen(true)
+                    }}
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-destructive hover:text-destructive"
+                    aria-label={`Delete ${template.name}`}
+                    onClick={() => setDeleteTarget(template)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              </div>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm text-muted-foreground">View body</summary>
+                <pre className="mt-3 max-h-72 overflow-y-auto rounded-lg bg-muted p-3 font-sans text-sm whitespace-pre-wrap break-words">
+                  {template.body}
+                </pre>
+              </details>
+            </article>
+          ))}
+        </div>
+      )}
 
       <TemplateEditorDialog
         open={editorOpen}
@@ -275,6 +267,6 @@ export function EmailTemplates() {
           if (deleteTarget) await handleDelete(deleteTarget)
         }}
       />
-    </>
+    </div>
   )
 }

@@ -8,7 +8,7 @@ from pathlib import Path
 
 SIGNATURE_NAME = 'Salah Saadaoui'
 SIGNATURE_ROLE = 'Owner / Founder / CEO'
-SIGNATURE_COMPANY = 'Webdevs'
+SIGNATURE_COMPANY = 'Leadora'
 SIGNATURE_EMAIL = 'salahsaadaoui8@gmail.com'
 SIGNATURE_ASSET_DIR = Path(__file__).resolve().parent / 'assets' / 'signature'
 
@@ -42,14 +42,37 @@ def signature_asset_url(asset_name: str, asset_base_url: str) -> str:
     return f'{asset_base_url.rstrip("/")}/{asset_name}?v={SIGNATURE_ASSET_VERSION}'
 
 
+def signature_identity() -> dict:
+    """Identity shown in the signature; stored settings win over constants."""
+    try:
+        from .models import EmailSignature
+
+        row = EmailSignature.load()
+    except Exception:  # noqa: BLE001 - rendering must not break (migrations, early boot)
+        return {
+            'name': SIGNATURE_NAME,
+            'role': SIGNATURE_ROLE,
+            'company': SIGNATURE_COMPANY,
+            'email': SIGNATURE_EMAIL,
+        }
+    return {'name': row.name, 'role': row.role, 'company': row.company, 'email': row.email}
+
+
 def render_signature_text() -> str:
+    identity = signature_identity()
     return (
-        f'\n\n--\n{SIGNATURE_NAME}\n{SIGNATURE_ROLE}\n'
-        f'{SIGNATURE_COMPANY}\n{SIGNATURE_EMAIL}\n'
+        f"\n\n--\n{identity['name']}\n{identity['role']}\n"
+        f"{identity['company']}\n{identity['email']}\n"
     )
 
 
 def render_signature_html(tracking_url: str, asset_base_url: str) -> str:
+    identity = signature_identity()
+    name = html.escape(identity['name'])
+    role = html.escape(identity['role'])
+    company = html.escape(identity['company'])
+    email_address = html.escape(identity['email'])
+
     def asset(name: str) -> str:
         return html.escape(signature_asset_url(name, asset_base_url), quote=True)
 
@@ -74,27 +97,27 @@ def render_signature_html(tracking_url: str, asset_base_url: str) -> str:
           <tbody>
             <tr>
               <td style="padding-bottom:14px;">
-                <img src="{brand_url}" alt="Webdevs geometric W logo" width="44" height="23" border="0" style="display:inline-block; width:44px; height:23px; vertical-align:middle; border:0;" />
-                <span style="display:inline-block; margin-left:10px; vertical-align:middle; font-size:20px; font-weight:800; letter-spacing:0.14em; color:#ffffff; text-transform:uppercase;">WEBDEVS</span>
+                <img src="{brand_url}" alt="Leadora logo" width="28" height="26" border="0" style="display:inline-block; width:28px; height:26px; vertical-align:middle; border:0;" />
+                <span style="display:inline-block; margin-left:10px; vertical-align:middle; font-size:20px; font-weight:800; letter-spacing:0.14em; color:#ffffff; text-transform:uppercase;">LEADORA</span>
               </td>
             </tr>
             <tr>
               <td style="padding-bottom:14px;">
-                <div style="font-size:26px; font-weight:700; line-height:1.2; color:#ffffff;">{SIGNATURE_NAME} <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:999px; background-color:#2b95ff; color:#ffffff; font-size:11px; font-weight:700; vertical-align:middle;">Verified</span></div>
-                <div style="margin-top:4px; font-size:15px; font-weight:400; line-height:1.4; color:#cbd5e1;">{SIGNATURE_ROLE}</div>
+                <div style="font-size:26px; font-weight:700; line-height:1.2; color:#ffffff;">{name} <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:999px; background-color:#16A34A; color:#ffffff; font-size:11px; font-weight:700; vertical-align:middle;">Verified</span></div>
+                <div style="margin-top:4px; font-size:15px; font-weight:400; line-height:1.4; color:#cbd5e1;">{role}</div>
               </td>
             </tr>
             <tr>
               <td style="font-size:14px; line-height:1.55; color:#e2e8f0;">
-                <div style="font-weight:700; color:#ffffff; margin-bottom:2px;">{SIGNATURE_COMPANY}</div>
-                <div><a href="mailto:{SIGNATURE_EMAIL}" style="color:#e2e8f0; text-decoration:none;">{SIGNATURE_EMAIL}</a></div>
+                <div style="font-weight:700; color:#ffffff; margin-bottom:2px;">{company}</div>
+                <div><a href="mailto:{email_address}" style="color:#e2e8f0; text-decoration:none;">{email_address}</a></div>
               </td>
             </tr>
           </tbody>
         </table>
       </td>
       <td width="290" bgcolor="#131822" valign="middle" align="center" class="sig-photo" style="width:290px; padding:18px 20px 18px 8px; vertical-align:middle; text-align:center; background-color:#131822; border-left:1px solid #1e2634;">
-        <img src="{photo_url}" alt="{html.escape(SIGNATURE_NAME)} portrait" width="262" height="202" border="0" style="display:block; width:262px; height:202px; border:0; border-radius:12px;" />
+        <img src="{photo_url}" alt="{name} portrait" width="262" height="202" border="0" style="display:block; width:262px; height:202px; border:0; border-radius:12px;" />
       </td>
     </tr>
   </tbody>

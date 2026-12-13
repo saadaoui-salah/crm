@@ -2,33 +2,26 @@ import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Inbox, Plus } from 'lucide-react'
 import type { Lead, Stage } from '@/lib/types'
-import { STAGE_LABELS } from '@/lib/types'
 import { columnId } from '@/lib/kanban'
-import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { LeadCard } from '@/components/LeadCard'
+import { StageHeaderMenu } from '@/components/StageHeaderMenu'
 
 const PAGE_SIZE = 12
 
-const STAGE_ACCENTS: Record<Stage, string> = {
-  new: 'bg-blue-500',
-  contacted: 'bg-sky-500',
-  qualified: 'bg-violet-500',
-  proposal: 'bg-amber-500',
-  negotiation: 'bg-orange-500',
-  won: 'bg-emerald-500',
-  lost: 'bg-red-500',
-}
-
 export interface KanbanColumnProps {
   stage: Stage
+  /** All stages, passed through for the lead "move to" menu. */
+  stages: Stage[]
   leads: Lead[]
   onEdit: (lead: Lead) => void
   onDelete: (lead: Lead) => void
   onMove?: (lead: Lead, stage: Stage) => void
   onAdd?: (stage: Stage) => void
+  onEditStage?: (stage: Stage) => void
+  onDeleteStage?: (stage: Stage) => void
   dragEnabled?: boolean
   page?: number
   onPageChange?: (stage: Stage, page: number) => void
@@ -36,48 +29,64 @@ export interface KanbanColumnProps {
 
 export function KanbanColumn({
   stage,
+  stages,
   leads,
   onEdit,
   onDelete,
   onMove,
   onAdd,
+  onEditStage,
+  onDeleteStage,
   dragEnabled = true,
   page = 0,
   onPageChange,
 }: KanbanColumnProps) {
-  const { setNodeRef, isOver } = useDroppable({ id: columnId(stage), disabled: !dragEnabled })
-  const totalValue = leads.reduce((sum, lead) => sum + (lead.budget || 0), 0)
+  const { setNodeRef, isOver } = useDroppable({ id: columnId(stage.id), disabled: !dragEnabled })
   const pageCount = Math.max(1, Math.ceil(leads.length / PAGE_SIZE))
   const safePage = Math.min(Math.max(0, page), pageCount - 1)
   const pageStart = safePage * PAGE_SIZE
   const pageLeads = leads.slice(pageStart, pageStart + PAGE_SIZE)
   const pageEnd = Math.min(leads.length, pageStart + PAGE_SIZE)
-  const stageLabel = STAGE_LABELS[stage]
 
   return (
     <section className="flex w-72 shrink-0 flex-col rounded-xl border bg-muted/40">
       <header className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className={cn('size-2 shrink-0 rounded-full', STAGE_ACCENTS[stage])} />
-          <h3 className="truncate text-sm font-semibold">{STAGE_LABELS[stage]}</h3>
+          <span
+            className="size-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: stage.color }}
+            aria-hidden
+          />
+          <h3 className="truncate text-sm font-semibold" title={stage.name}>
+            {stage.name}
+          </h3>
           <Badge variant="secondary" className="px-1.5 py-0 text-xs">
             {leads.length}
           </Badge>
         </div>
-        {onAdd && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Add lead to ${STAGE_LABELS[stage]}`}
-            onClick={() => onAdd(stage)}
-          >
-            <Plus />
-          </Button>
-        )}
+        <div className="flex shrink-0 items-center gap-0.5">
+          {onAdd && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Add lead to ${stage.name}`}
+              onClick={() => onAdd(stage)}
+            >
+              <Plus />
+            </Button>
+          )}
+          {onEditStage && onDeleteStage && (
+            <StageHeaderMenu
+              stage={stage}
+              leadCount={leads.length}
+              onEdit={onEditStage}
+              onDelete={onDeleteStage}
+            />
+          )}
+        </div>
       </header>
 
-      <div className="flex items-center justify-between px-3 py-1.5 text-xs text-muted-foreground">
-        <span>{formatCurrency(totalValue)}</span>
+      <div className="flex items-center justify-end px-3 py-1.5 text-xs text-muted-foreground">
         {isOver && dragEnabled && <span className="text-primary">Drop here</span>}
       </div>
 
@@ -85,7 +94,7 @@ export function KanbanColumn({
         <div
           ref={setNodeRef}
           role="region"
-          aria-label={`${stageLabel} drop zone`}
+          aria-label={`${stage.name} drop zone`}
           className={cn(
             'flex min-h-32 flex-1 flex-col gap-2 p-2 pt-0',
             isOver && dragEnabled && 'rounded-lg bg-accent/50',
@@ -101,6 +110,7 @@ export function KanbanColumn({
               <LeadCard
                 key={lead.id}
                 lead={lead}
+                stages={stages}
                 onEdit={onEdit}
                 onDelete={onDelete}
                 onMove={onMove}
@@ -121,7 +131,7 @@ export function KanbanColumn({
               type="button"
               variant="outline"
               size="sm"
-              aria-label={`Previous page in ${stageLabel}`}
+              aria-label={`Previous page in ${stage.name}`}
               disabled={safePage === 0}
               onClick={() => onPageChange?.(stage, safePage - 1)}
             >
@@ -134,7 +144,7 @@ export function KanbanColumn({
               type="button"
               variant="outline"
               size="sm"
-              aria-label={`Next page in ${stageLabel}`}
+              aria-label={`Next page in ${stage.name}`}
               disabled={safePage >= pageCount - 1}
               onClick={() => onPageChange?.(stage, safePage + 1)}
             >

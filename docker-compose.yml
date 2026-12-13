@@ -1,0 +1,33 @@
+services:
+  backend:
+    build: ./backend
+    # Migrate on first boot, then run the dev server without the autoreloader
+    # (the bind mount already provides live code editing).
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000 --noreload"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      # Persist the SQLite DB across container recreation (file exists on host,
+      # so this file-to-file bind is safe).
+      - ./backend/db.sqlite3:/app/db.sqlite3
+    environment:
+      PYTHONUNBUFFERED: "1"
+      # Optional passthrough — set these in a .env file next to this compose file.
+      EMAIL_TRACKING_BASE_URL: ${EMAIL_TRACKING_BASE_URL:-}
+      GMAIL_SEND_TOKEN_PATH: ${GMAIL_SEND_TOKEN_PATH:-}
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      # CRITICAL: keep the image/container's installed dependencies when the
+      # host bind mount shadows /app.
+      - frontend_node_modules:/app/node_modules
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000/api
+
+volumes:
+  frontend_node_modules:

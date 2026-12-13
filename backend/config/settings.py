@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 
+import os
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -129,6 +131,29 @@ CORS_ALLOWED_ORIGINS = [
     'http://localhost:4173',
     'http://127.0.0.1:4173',
 ]
+
+# Scrapers run from an external project directory.
+SCRAPERS_DIR = os.environ.get(
+    'SCRAPERS_DIR', r'C:\Users\info\coding\sc_projects\scrapers'
+)
+
+# Outbound email transport: 'gmail-api' (OAuth token files) or 'smtp'.
+EMAIL_SEND_MODE = os.environ.get('EMAIL_SEND_MODE', 'gmail-api').strip().lower()
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587') or 587)
+EMAIL_USERNAME = os.environ.get('EMAIL_USERNAME', '')
+EMAIL_PASSWORD = os.environ.get('EMAIL_PASSWORD', '')
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'true').strip().lower() not in (
+    '0',
+    'false',
+    'no',
+    'off',
+)
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '30') or 30)
+# Tests set this so bulk-send jobs run on the request thread (SQLite visibility).
+EMAIL_SEND_JOBS_INLINE = os.environ.get(
+    'EMAIL_SEND_JOBS_INLINE', ''
+).strip().lower() in ('1', 'true', 'yes')
 
 REST_FRAMEWORK = {
     'DEFAULT_RENDERER_CLASSES': [

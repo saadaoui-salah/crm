@@ -152,7 +152,7 @@ def valid_email_address(value) -> bool:
 def _lead_company_name(lead) -> str:
     return (
         clean_inline(getattr(lead, 'business_name', ''))
-        or clean_inline(getattr(lead, 'company', ''))
+        or clean_inline(getattr(lead, 'company_name', ''))
         or clean_inline(getattr(lead, 'contact_name', ''))
     )
 
@@ -168,7 +168,7 @@ def rendered_first_name(lead) -> str:
         return FIRST_NAME_FALLBACK
     nc = contact.casefold()
     business = clean_inline(getattr(lead, 'business_name', '')).casefold()
-    company = clean_inline(getattr(lead, 'company', '')).casefold()
+    company = clean_inline(getattr(lead, 'company_name', '')).casefold()
     known_names = {name for name in (business, company) if name}
     for known in known_names:
         if nc == known or known in nc or nc in known:
@@ -188,7 +188,7 @@ def placeholder_values(lead) -> dict[str, str]:
         '[Email]': trimmed_email(getattr(lead, 'email', '')).replace('\r', '').replace('\n', ''),
         '[Phone]': clean_inline(getattr(lead, 'phone', '')),
         '[Business Category]': clean_inline(getattr(lead, 'business_category', '')),
-        '[Address]': clean_inline(getattr(lead, 'address', '')),
+        '[Address]': clean_inline(getattr(lead, 'business_address', '')),
         '[Project Title]': clean_inline(getattr(lead, 'project_title', '')),
     }
 
@@ -328,6 +328,63 @@ def send_rendered_message(service, *, to_email: str, subject: str, plain_body: s
     raw = base64.urlsafe_b64encode(message.as_bytes()).decode('ascii')
     response = service.users().messages().send(userId='me', body={'raw': raw}).execute()
     return response if isinstance(response, dict) else {}
+
+
+def smtp_mode() -> bool:
+    from django.conf import settings
+
+    return str(getattr(settings, 'EMAIL_SEND_MODE', 'gmail-api')).strip().lower() == 'smtp'
+
+
+def build_email_message(*, to_email: str, subject: str, plain_body: str, html_body: str) -> EmailMessage:
+    """Compose the To/Subject/plain+html message shared by SMTP and tests."""
+    address = trimmed_email(to_email).lower()
+    message = EmailMessage()
+    message['To'] = address
+    message['Subject'] = sanitize_subject(subject)
+    message.set_content(plain_body)
+    message.add_alternative(html_body, subtype='html')
+    return message
+
+
+def send_smtp_message(*, to_email: str, subject: str, plain_body: str, html_body: str) -> dict:
+    """Send through SMTP (any provider). Credentials are never logged."""
+    import smtplib
+
+    from django.conf import settings
+
+    message = build_email_message(
+        to_email=to_email, subject=subject, plain_body=plain_body, html_body=html_body
+    )
+    from_address = str(getattr(settings, 'EMAIL_USERNAME', '') or '').strip()
+    if from_address:
+        message['From'] = from_address
+
+    host = getattr(settings, 'EMAIL_HOST', '')
+    port = int(getattr(settings, 'EMAIL_PORT', 587) or 587)
+    timeout = int(getattr(settings, 'EMAIL_TIMEOUT', 30) or 30)
+    with smtplib.SMTP(host, port, timeout=timeout) as server:
+        if getattr(settings, 'EMAIL_USE_TLS', True):
+            server.starttls()
+        if from_address:
+            server.login(from_address, getattr(settings, 'EMAIL_PASSWORD', ''))
+        server.send_message(message)
+    return {}
+
+
+def send_email_message(*, to_email: str, subject: str, plain_body: str, html_body: str, gmail_service=None) -> dict:
+    """Dispatch one message to the configured transport (SMTP or Gmail API)."""
+    if smtp_mode():
+        return send_smtp_message(
+            to_email=to_email, subject=subject, plain_body=plain_body, html_body=html_body
+        )
+    return send_rendered_message(
+        gmail_service,
+        to_email=to_email,
+        subject=subject,
+        plain_body=plain_body,
+        html_body=html_body,
+    )
 
 
 def log_sanitized(message: str, exc: Exception) -> None:

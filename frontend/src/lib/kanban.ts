@@ -1,53 +1,53 @@
-import type { Lead, Priority, ProjectType, Source, Stage } from './types'
-import { STAGES } from './types'
+import type { Lead, Stage } from './types'
 import type { StagesMap } from './api'
 
 export const COLUMN_PREFIX = 'stage:'
 
-export function columnId(stage: Stage): string {
-  return `${COLUMN_PREFIX}${stage}`
+export function columnId(stageId: number): string {
+  return `${COLUMN_PREFIX}${stageId}`
 }
 
-function columnStage(id: string): Stage | null {
+function columnStage(id: string): number | null {
   if (!id.startsWith(COLUMN_PREFIX)) return null
-  const stage = id.slice(COLUMN_PREFIX.length)
-  return (STAGES as readonly string[]).includes(stage) ? (stage as Stage) : null
+  const parsed = Number(id.slice(COLUMN_PREFIX.length))
+  return Number.isInteger(parsed) ? parsed : null
 }
 
-export function buildStagesMap(leads: Lead[]): StagesMap {
-  const map = {} as StagesMap
-  for (const stage of STAGES) {
-    map[stage] = leads
-      .filter((lead) => lead.stage === stage)
+export function buildStagesMap(leads: Lead[], stageIds: readonly number[]): StagesMap {
+  const map: StagesMap = {}
+  for (const id of stageIds) {
+    map[id] = leads
+      .filter((lead) => lead.stage === id)
       .sort((a, b) => a.order - b.order || a.id - b.id)
       .map((lead) => lead.id)
   }
   return map
 }
 
-export function groupByStage(leads: Lead[]): Record<Stage, Lead[]> {
-  const map = {} as Record<Stage, Lead[]>
-  for (const stage of STAGES) map[stage] = []
+export function groupByStage(leads: Lead[], stageIds: readonly number[]): Record<number, Lead[]> {
+  const map: Record<number, Lead[]> = {}
+  for (const id of stageIds) map[id] = []
   const leadById = new Map(leads.map((lead) => [lead.id, lead]))
-  const idsByStage = buildStagesMap(leads)
-  for (const stage of STAGES) {
-    map[stage] = idsByStage[stage]
-      .map((id) => leadById.get(id))
+  const idsByStage = buildStagesMap(leads, stageIds)
+  for (const id of stageIds) {
+    map[id] = idsByStage[id]
+      .map((leadId) => leadById.get(leadId))
       .filter((lead): lead is Lead => lead != null)
   }
   return map
 }
 
-function cloneStages(stages: StagesMap): StagesMap {
-  const next = {} as StagesMap
-  for (const stage of STAGES) next[stage] = [...stages[stage]]
+function cloneStages(stages: StagesMap, stageIds: readonly number[]): StagesMap {
+  const next: StagesMap = {}
+  for (const id of stageIds) next[id] = [...(stages[id] ?? [])]
   return next
 }
 
-function stagesEqual(a: StagesMap, b: StagesMap): boolean {
-  return STAGES.every(
-    (stage) =>
-      a[stage].length === b[stage].length && a[stage].every((id, i) => id === b[stage][i]),
+function stagesEqual(a: StagesMap, b: StagesMap, stageIds: readonly number[]): boolean {
+  return stageIds.every(
+    (id) =>
+      (a[id] ?? []).length === (b[id] ?? []).length &&
+      (a[id] ?? []).every((leadId, i) => leadId === b[id][i]),
   )
 }
 
@@ -62,25 +62,26 @@ export type DropTargetId = string | number | null
 
 /**
  * Compute the complete reorder payload for POST /api/leads/reorder/
- * after dragging `activeId` onto `overId` (a lead id or `stage:<stage>` column id).
+ * after dragging `activeId` onto `overId` (a lead id or `stage:<id>` column id).
  * Returns null when nothing would change.
  */
 export function computeReorder(
   leads: Lead[],
   activeId: number,
   overId: DropTargetId,
+  stageIds: readonly number[],
 ): StagesMap | null {
   if (overId == null || overId === activeId) return null
 
-  const current = buildStagesMap(leads)
-  const sourceStage = STAGES.find((stage) => current[stage].includes(activeId))
-  if (!sourceStage) return null
+  const current = buildStagesMap(leads, stageIds)
+  const sourceStage = stageIds.find((id) => current[id].includes(activeId))
+  if (sourceStage == null) return null
 
-  const next = cloneStages(current)
+  const next = cloneStages(current, stageIds)
 
   if (typeof overId === 'number') {
-    const targetStage = STAGES.find((stage) => current[stage].includes(overId))
-    if (!targetStage) return null
+    const targetStage = stageIds.find((id) => current[id].includes(overId))
+    if (targetStage == null) return null
 
     if (sourceStage === targetStage) {
       const list = current[sourceStage]
@@ -97,7 +98,7 @@ export function computeReorder(
     }
   } else if (typeof overId === 'string') {
     const targetStage = columnStage(overId)
-    if (!targetStage) return null
+    if (targetStage == null || !stageIds.includes(targetStage)) return null
 
     if (sourceStage === targetStage) {
       const list = current[sourceStage]
@@ -105,19 +106,20 @@ export function computeReorder(
       next[sourceStage] = [...list.filter((id) => id !== activeId), activeId]
     } else {
       next[sourceStage] = current[sourceStage].filter((id) => id !== activeId)
-      next[targetStage] = [...current[targetStage], activeId]
+      next[targetStage] = [...(current[targetStage] ?? []), activeId]
     }
   } else {
     return null
   }
 
-  return stagesEqual(current, next) ? null : next
+  return stagesEqual(current, next, stageIds) ? null : next
 }
 
 export function applyStagesMap(leads: Lead[], stages: StagesMap): Lead[] {
-  const updates = new Map<number, { stage: Stage; order: number }>()
-  for (const stage of STAGES) {
-    stages[stage].forEach((id, index) => updates.set(id, { stage, order: index }))
+  const updates = new Map<number, { stage: number; order: number }>()
+  for (const [stageKey, ids] of Object.entries(stages)) {
+    const stage = Number(stageKey)
+    ids.forEach((id, index) => updates.set(id, { stage, order: index }))
   }
   return leads.map((lead) => {
     const update = updates.get(lead.id)
@@ -125,34 +127,34 @@ export function applyStagesMap(leads: Lead[], stages: StagesMap): Lead[] {
   })
 }
 
-export type StageFilter = Stage | 'all'
-export type PriorityFilter = Priority | 'all'
-export type SourceFilter = Source | 'all'
-export type ProjectTypeFilter = ProjectType | 'all'
+export type StageFilter = number | 'all'
 
 export interface FiltersState {
   search: string
   stage: StageFilter
-  priority: PriorityFilter
-  source: SourceFilter
-  project_type: ProjectTypeFilter
+  category: string
+  has_email: boolean
+  has_website: boolean
+  has_phone: boolean
 }
 
 export const EMPTY_FILTERS: FiltersState = {
   search: '',
   stage: 'all',
-  priority: 'all',
-  source: 'all',
-  project_type: 'all',
+  category: 'all',
+  has_email: false,
+  has_website: false,
+  has_phone: false,
 }
 
 export function hasActiveFilters(filters: FiltersState): boolean {
   return (
     filters.search.trim() !== '' ||
     filters.stage !== 'all' ||
-    filters.priority !== 'all' ||
-    filters.source !== 'all' ||
-    filters.project_type !== 'all'
+    filters.category !== 'all' ||
+    filters.has_email ||
+    filters.has_website ||
+    filters.has_phone
   )
 }
 
@@ -160,21 +162,23 @@ export function filterLeads(leads: Lead[], filters: FiltersState): Lead[] {
   const search = filters.search.trim().toLowerCase()
   return leads.filter((lead) => {
     if (filters.stage !== 'all' && lead.stage !== filters.stage) return false
-    if (filters.priority !== 'all' && lead.priority !== filters.priority) return false
-    if (filters.source !== 'all' && lead.source !== filters.source) return false
-    if (filters.project_type !== 'all' && lead.project_type !== filters.project_type) return false
+    if (filters.category !== 'all' && lead.business_category !== filters.category) return false
+    if (filters.has_email && !lead.email.trim()) return false
+    if (filters.has_website && !lead.website.trim()) return false
+    if (filters.has_phone && !lead.phone.trim()) return false
     if (search) {
       const haystack = [
         lead.contact_name,
+        lead.job_title,
         lead.email,
         lead.phone,
-        lead.company,
         lead.business_name,
-        lead.project_title,
-        lead.address,
+        lead.company_name,
         lead.business_category,
+        lead.description,
         lead.website,
-        lead.notes,
+        lead.city,
+        lead.country,
       ]
         .join(' ')
         .toLowerCase()
@@ -182,4 +186,9 @@ export function filterLeads(leads: Lead[], filters: FiltersState): Lead[] {
     }
     return true
   })
+}
+
+/** Sorted stage list helper used across the pipeline UI. */
+export function sortedStages(stages: Stage[]): Stage[] {
+  return [...stages].sort((a, b) => a.position - b.position)
 }

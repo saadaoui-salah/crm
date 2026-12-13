@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import type { SendJob } from '@/lib/types'
 import {
   api,
   getErrorMessage,
   type BulkEmailDryRun,
   type BulkEmailSendResponse,
 } from '@/lib/api'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -16,17 +16,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 
 export type EmailScope = { selection: 'selected' | 'all'; lead_ids?: number[] }
-
-const RESULT_CLASSES: Record<string, string> = {
-  sent:
-    'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
-  failed:
-    'border-red-200 bg-red-100 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300',
-  skipped: 'text-muted-foreground',
-}
 
 export interface EmailSendDialogProps {
   open: boolean
@@ -84,6 +78,21 @@ export function EmailSendDialog({
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const [delay, setDelay] = useState(5)
+  const [job, setJob] = useState<SendJob | null>(null)
+  const finishedRef = useRef(false)
+  const onOpenChangeRef = useRef(onOpenChange)
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  }, [onOpenChange])
+
+  // Fresh state every time the dialog opens.
+  useEffect(() => {
+    if (!open) return
+    setDelay(5)
+    setJob(null)
+    finishedRef.current = false
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -132,12 +141,13 @@ export function EmailSendDialog({
         only_unsent: onlyUnsent,
         limit,
         dry_run: false,
+        delay_seconds: delay,
       })
       if (!data.dry_run) {
         setResult(data)
-        const { sent = 0, failed = 0 } = data.summary
-        if (failed > 0) toast.warning(`Sent ${sent}, failed ${failed}.`)
-        else toast.success(`Sent ${sent} email${sent === 1 ? '' : 's'}.`)
+        toast.success(
+          `Sending started for ${data.total.toLocaleString()} email${data.total === 1 ? '' : 's'}.`,
+        )
         await onCompleted()
       }
     } catch (err) {
@@ -148,8 +158,60 @@ export function EmailSendDialog({
     }
   }
 
-  const title = result ? 'Batch result' : mode === 'send' ? 'Send email batch' : 'Preview email batch'
+  // Poll the send job every 1.5s while the dialog is open; the interval is
+  // cleared when the dialog closes, the job reaches a terminal state, or the
+  // component unmounts.
+  const jobId = result?.job_id ?? null
+  useEffect(() => {
+    if (!open || jobId == null) return
+    let cancelled = false
+
+    async function tick() {
+      if (finishedRef.current) return
+      try {
+        const next = await api.sendJob.get(jobId as number | string)
+        if (cancelled || finishedRef.current) return
+        setJob(next)
+        if (next.state === 'done') {
+          finishedRef.current = true
+          const failedNote = next.failed > 0 ? `, ${next.failed} failed` : ''
+          toast.success(
+            `Sent ${next.sent.toLocaleString()} email${next.sent === 1 ? '' : 's'}${failedNote}.`,
+          )
+          onOpenChangeRef.current(false)
+        } else if (next.state === 'failed') {
+          finishedRef.current = true
+          toast.error(next.errors[0] ?? 'The send job failed.')
+        }
+      } catch {
+        // Transient poll failure — the next tick will retry.
+      }
+    }
+
+    void tick()
+    const timer = window.setInterval(() => {
+      void tick()
+    }, 1500)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [open, jobId])
+
+  const title = result
+    ? job?.state === 'done'
+      ? 'Batch complete'
+      : job?.state === 'failed'
+        ? 'Batch failed'
+        : 'Sending batch'
+    : mode === 'send'
+      ? 'Send email batch'
+      : 'Preview email batch'
   const sendable = preview?.summary.batch ?? 0
+  const progressTotal = result?.total ?? 0
+  const progressDone = (job?.sent ?? 0) + (job?.failed ?? 0)
+  const progress =
+    progressTotal > 0 ? Math.min(100, Math.round((progressDone / progressTotal) * 100)) : 0
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -242,38 +304,82 @@ export function EmailSendDialog({
 
         {result && (
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-2">
-              <Badge variant="outline" className={RESULT_CLASSES.sent}>
-                Sent {result.summary.sent ?? 0}
-              </Badge>
-              <Badge variant="outline" className={RESULT_CLASSES.failed}>
-                Failed {result.summary.failed ?? 0}
-              </Badge>
-              <Badge variant="outline" className={RESULT_CLASSES.skipped}>
-                Skipped {result.summary.skipped ?? 0}
-              </Badge>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-medium">
+                  {job?.state === 'done'
+                    ? 'Send complete'
+                    : job?.state === 'failed'
+                      ? 'Send failed'
+                      : 'Sending…'}
+                </p>
+                <p className="text-sm tabular-nums text-muted-foreground">
+                  {(job?.sent ?? 0).toLocaleString()} / {result.total.toLocaleString()} sent
+                </p>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-500"
+                  style={{ width: `${progress}%` }}
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progress}
+                />
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span>Sent: {(job?.sent ?? 0).toLocaleString()}</span>
+                <span>Failed: {(job?.failed ?? 0).toLocaleString()}</span>
+                <span>Total: {result.total.toLocaleString()}</span>
+                {job?.state === 'running' && <span>Job #{String(result.job_id)}</span>}
+              </div>
             </div>
+
+            {(job?.errors.length ?? 0) > 0 && (
+              <div className="max-h-40 overflow-y-auto rounded-lg border border-destructive/30 bg-destructive/10 p-3">
+                <p className="text-xs font-medium text-destructive">
+                  Errors ({job?.errors.length})
+                </p>
+                <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                  {job?.errors.slice(0, 20).map((message, index) => (
+                    <li key={index} className="whitespace-pre-wrap break-words">
+                      {message}
+                    </li>
+                  ))}
+                  {(job?.errors.length ?? 0) > 20 && (
+                    <li>+{(job?.errors.length ?? 0) - 20} more</li>
+                  )}
+                </ul>
+              </div>
+            )}
             <Separator />
-            <ul className="max-h-72 space-y-1 overflow-y-auto text-sm">
-              {result.results.map((entry) => (
-                <li
-                  key={`${entry.lead_id}-${entry.status}`}
-                  className="flex items-start justify-between gap-3 rounded-md border px-2.5 py-1.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate">{entry.email}</p>
-                    {(entry.error || entry.reason) && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {entry.error || entry.reason}
-                      </p>
-                    )}
-                  </div>
-                  <Badge variant="outline" className={RESULT_CLASSES[entry.status]}>
-                    {entry.status}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <p className="text-xs text-muted-foreground">
+              Sending continues in the background. You can close this dialog and revisit the
+              Emails page later.
+            </p>
+          </div>
+        )}
+
+        {preview && !result && mode === 'send' && (
+          <div className="rounded-lg border bg-muted/30 p-3">
+            <Label htmlFor="delay-seconds" className="text-sm">
+              Delay between emails (seconds)
+            </Label>
+            <Input
+              id="delay-seconds"
+              type="number"
+              min={0}
+              max={3600}
+              value={delay}
+              className="mt-1.5 w-32"
+              onChange={(event) => {
+                const value = Number(event.target.value)
+                setDelay(Number.isFinite(value) ? Math.min(3600, Math.max(0, value)) : 0)
+              }}
+            />
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              0 sends as fast as Gmail allows
+            </p>
           </div>
         )}
 

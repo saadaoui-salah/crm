@@ -14,27 +14,21 @@ from .email_campaigns import (
     GMAIL_SEND_AUTHORIZATION_ERROR,
     GmailSendUnavailable,
     get_gmail_service,
-    new_tracking_token,
     normalized_email_key,
-    render_html_email,
     render_template,
-    safe_gmail_error,
-    send_rendered_message,
-    tracking_image_url,
+    smtp_mode,
     valid_email_address,
 )
-from .models import STAGE_KEYS, EmailTemplate, Lead
-from .serializers import BulkEmailSendSerializer, EmailTemplateSerializer, LeadSerializer
+from .models import EmailTemplate, Lead
+from .send_jobs import job_snapshot, start_send_job
+from .serializers import BulkEmailSendSerializer, EmailTemplateSerializer
 from .signature import (
     SIGNATURE_ASSET_DIR,
-    render_signature_text,
     signature_fragmented_bytes,
     signature_profile_bytes,
 )
 
 logger = logging.getLogger(__name__)
-
-STAGE_KEYS_SET = set(STAGE_KEYS)
 
 TRANSPARENT_GIF = (
     b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00'
@@ -45,22 +39,6 @@ PIXEL_HEADERS = {
     'Pragma': 'no-cache',
     'Expires': '0',
 }
-
-
-class ReorderError(ValueError):
-    """Raised when a reorder payload is invalid; mapped to HTTP 400."""
-
-
-class LeadListCreateView(generics.ListCreateAPIView):
-    queryset = Lead.objects.all()
-    serializer_class = LeadSerializer
-    pagination_class = None
-
-
-class LeadDetailView(generics.RetrieveUpdateDestroyAPIView):
-    queryset = Lead.objects.all()
-    serializer_class = LeadSerializer
-    pagination_class = None
 
 
 class EmailTemplateListCreateView(generics.ListCreateAPIView):
@@ -96,7 +74,7 @@ class EmailTrackingPixelView(APIView):
                             updates['email_seen_at'] = timezone.now()
                         Lead.objects.filter(pk=lead.pk).update(**updates)
             except Exception:
-                logger.warning('Email tracking pixel update failed.')
+                logger.warning('Email tracking pixel update failed.', exc_info=True)
 
         if image_format == 'gif' and request.GET.get('profile') == '1':
             image = signature_fragmented_bytes()
@@ -243,13 +221,8 @@ class BulkEmailSendView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-        results = []
-        sent_count = 0
-        failed_count = 0
-        skipped_count = 0
-        auth_blocked = False
-
-        if batch:
+        service = None
+        if batch and not smtp_mode():
             try:
                 service = get_gmail_service()
             except GmailSendUnavailable:
@@ -259,143 +232,28 @@ class BulkEmailSendView(APIView):
                     status=status.HTTP_502_BAD_GATEWAY,
                 )
 
-            for lead in batch:
-                if auth_blocked:
-                    skipped_count += 1
-                    results.append(
-                        {
-                            'lead_id': lead.pk,
-                            'email': lead.email,
-                            'status': 'skipped',
-                            'reason': GMAIL_SEND_AUTHORIZATION_ERROR,
-                        }
-                    )
-                    continue
-
-                token = new_tracking_token()
-                subject, body = render_template(template, lead)
-                plain_body = body + render_signature_text()
-                html_body = render_html_email(body, tracking_image_url(token))
-
-                try:
-                    response = send_rendered_message(
-                        service,
-                        to_email=lead.email,
-                        subject=subject,
-                        plain_body=plain_body,
-                        html_body=html_body,
-                    )
-                except Exception as exc:
-                    reason = safe_gmail_error(exc)
-                    Lead.objects.filter(pk=lead.pk).update(
-                        email_last_error=reason[:500]
-                    )
-                    if reason == GMAIL_SEND_AUTHORIZATION_ERROR:
-                        auth_blocked = True
-                    failed_count += 1
-                    results.append(
-                        {
-                            'lead_id': lead.pk,
-                            'email': lead.email,
-                            'status': 'failed',
-                            'error': reason,
-                        }
-                    )
-                    continue
-
-                with transaction.atomic():
-                    Lead.objects.filter(pk=lead.pk).update(
-                        email_sent=True,
-                        email_seen=False,
-                        email_seen_at=None,
-                        email_sent_at=timezone.now(),
-                        email_last_template=template.name,
-                        email_last_error='',
-                        email_tracking_token=token,
-                        email_message_id=str(response.get('id') or '')[:500],
-                        email_thread_id=str(response.get('threadId') or '')[:500],
-                        email_send_count=F('email_send_count') + 1,
-                    )
-                sent_count += 1
-                results.append(
-                    {
-                        'lead_id': lead.pk,
-                        'email': lead.email,
-                        'status': 'sent',
-                        'message_id': str(response.get('id') or '')[:500],
-                    }
-                )
-
-        summary.update({'sent': sent_count, 'failed': failed_count, 'skipped': skipped_count})
-        http_status = status.HTTP_200_OK
-        if sent_count == 0 and failed_count > 0 and auth_blocked:
-            http_status = status.HTTP_502_BAD_GATEWAY
+        job_id = start_send_job(
+            template,
+            batch,
+            delay_seconds=data['delay_seconds'],
+            gmail_service=service,
+        )
+        summary.update({'sent': 0, 'failed': 0, 'skipped': 0})
         return Response(
-            {'dry_run': False, 'summary': summary, 'results': results},
-            status=http_status,
+            {
+                'dry_run': False,
+                'job_id': job_id,
+                'total': len(batch),
+                'state': 'running',
+                'summary': summary,
+            },
+            status=status.HTTP_200_OK,
         )
 
 
-def _reorder_stages(stages_payload):
-    if not isinstance(stages_payload, dict):
-        raise ReorderError("'stages' must be an object mapping stage keys to lists of lead IDs.")
-
-    unknown_stages = sorted(str(key) for key in stages_payload if key not in STAGE_KEYS_SET)
-    if unknown_stages:
-        raise ReorderError(
-            'Unknown stage key(s): %s. Known stages: %s.'
-            % (', '.join(unknown_stages), ', '.join(STAGE_KEYS))
-        )
-
-    submitted_ids = []
-    for stage_key, id_list in stages_payload.items():
-        if not isinstance(id_list, list):
-            raise ReorderError("Stage '%s' must map to a list of lead IDs." % stage_key)
-        for lead_id in id_list:
-            if isinstance(lead_id, bool) or not isinstance(lead_id, int):
-                raise ReorderError(
-                    "Stage '%s' contains a non-integer lead ID: %r. IDs must be integers."
-                    % (stage_key, lead_id)
-                )
-            submitted_ids.append(lead_id)
-
-    seen_ids = set()
-    duplicate_ids = set()
-    for lead_id in submitted_ids:
-        if lead_id in seen_ids:
-            duplicate_ids.add(lead_id)
-        seen_ids.add(lead_id)
-    if duplicate_ids:
-        raise ReorderError('Duplicate lead ID(s): %s.' % ', '.join(str(i) for i in sorted(duplicate_ids)))
-
-    with transaction.atomic():
-        existing_ids = set(Lead.objects.values_list('id', flat=True))
-
-        unknown_ids = sorted(set(submitted_ids) - existing_ids)
-        if unknown_ids:
-            raise ReorderError('Unknown lead ID(s): %s.' % ', '.join(str(i) for i in unknown_ids))
-
-        missing_ids = sorted(existing_ids - set(submitted_ids))
-        if missing_ids:
-            raise ReorderError(
-                'Missing lead ID(s): %s. Every lead must appear exactly once.' % ', '.join(str(i) for i in missing_ids)
-            )
-
-        for stage_key, id_list in stages_payload.items():
-            for position, lead_id in enumerate(id_list):
-                Lead.objects.filter(pk=lead_id).update(stage=stage_key, order=position)
-
-
-class LeadReorderView(APIView):
-    def post(self, request):
-        body = request.data
-        if not isinstance(body, dict) or 'stages' not in body:
-            return Response(
-                {'detail': "Request body must include 'stages': {stage_key: [lead_id, ...], ...}."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            _reorder_stages(body['stages'])
-        except ReorderError as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(LeadSerializer(Lead.objects.all(), many=True).data, status=status.HTTP_200_OK)
+class SendJobDetailView(APIView):
+    def get(self, request, job_id):
+        snapshot = job_snapshot(str(job_id))
+        if snapshot is None:
+            return Response({'detail': 'Send job not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(snapshot)

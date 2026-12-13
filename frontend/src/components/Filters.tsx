@@ -1,20 +1,7 @@
 import { Search, X } from 'lucide-react'
 import type { FiltersState } from '@/lib/kanban'
-import { hasActiveFilters } from '@/lib/kanban'
-import {
-  PRIORITY_LABELS,
-  PROJECT_TYPE_LABELS,
-  PROJECT_TYPES,
-  PRIORITIES,
-  SOURCES,
-  SOURCE_LABELS,
-  STAGES,
-  STAGE_LABELS,
-  type Priority,
-  type ProjectType,
-  type Source,
-  type Stage,
-} from '@/lib/types'
+import { EMPTY_FILTERS, hasActiveFilters } from '@/lib/kanban'
+import type { Stage } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -31,9 +18,46 @@ export interface FiltersProps {
   onChange: (filters: FiltersState) => void
   shownCount: number
   totalCount: number
+  stages: Stage[]
+  categories: string[]
 }
 
-export function Filters({ filters, onChange, shownCount, totalCount }: FiltersProps) {
+function Toggle({
+  id,
+  label,
+  checked,
+  onChange,
+}: {
+  id: string
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <label
+      htmlFor={id}
+      className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm"
+    >
+      <input
+        id={id}
+        type="checkbox"
+        className="size-4 accent-primary"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {label}
+    </label>
+  )
+}
+
+export function Filters({
+  filters,
+  onChange,
+  shownCount,
+  totalCount,
+  stages,
+  categories,
+}: FiltersProps) {
   const active = hasActiveFilters(filters)
 
   return (
@@ -47,7 +71,7 @@ export function Filters({ filters, onChange, shownCount, totalCount }: FiltersPr
               id="filter-search"
               value={filters.search}
               onChange={(e) => onChange({ ...filters, search: e.target.value })}
-              placeholder="Name, company, email, project…"
+              placeholder="Name, business, email, city…"
               className="pl-8"
             />
           </div>
@@ -56,19 +80,19 @@ export function Filters({ filters, onChange, shownCount, totalCount }: FiltersPr
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="filter-stage">Stage</Label>
           <Select
-            value={filters.stage}
+            value={String(filters.stage)}
             onValueChange={(value) =>
-              onChange({ ...filters, stage: value as FiltersState['stage'] })
+              onChange({ ...filters, stage: value === 'all' ? 'all' : Number(value) })
             }
           >
-            <SelectTrigger id="filter-stage" className="w-40">
+            <SelectTrigger id="filter-stage" className="w-44">
               <SelectValue placeholder="All stages" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All stages</SelectItem>
-              {STAGES.map((stage: Stage) => (
-                <SelectItem key={stage} value={stage}>
-                  {STAGE_LABELS[stage]}
+              {stages.map((stage) => (
+                <SelectItem key={stage.id} value={String(stage.id)}>
+                  {stage.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -76,79 +100,46 @@ export function Filters({ filters, onChange, shownCount, totalCount }: FiltersPr
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="filter-priority">Priority</Label>
+          <Label htmlFor="filter-category">Category</Label>
           <Select
-            value={filters.priority}
-            onValueChange={(value) =>
-              onChange({ ...filters, priority: value as FiltersState['priority'] })
-            }
+            value={filters.category}
+            onValueChange={(value) => onChange({ ...filters, category: value })}
           >
-            <SelectTrigger id="filter-priority" className="w-36">
-              <SelectValue placeholder="All priorities" />
+            <SelectTrigger id="filter-category" className="w-44">
+              <SelectValue placeholder="All categories" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All priorities</SelectItem>
-              {PRIORITIES.map((priority: Priority) => (
-                <SelectItem key={priority} value={priority}>
-                  {PRIORITY_LABELS[priority]}
+              <SelectItem value="all">All categories</SelectItem>
+              {categories.map((category) => (
+                <SelectItem key={category} value={category}>
+                  {category}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="filter-source">Source</Label>
-          <Select
-            value={filters.source}
-            onValueChange={(value) =>
-              onChange({ ...filters, source: value as FiltersState['source'] })
-            }
-          >
-            <SelectTrigger id="filter-source" className="w-40">
-              <SelectValue placeholder="All sources" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All sources</SelectItem>
-              {SOURCES.map((source: Source) => (
-                <SelectItem key={source} value={source}>
-                  {SOURCE_LABELS[source]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="filter-project-type">Project type</Label>
-          <Select
-            value={filters.project_type}
-            onValueChange={(value) =>
-              onChange({ ...filters, project_type: value as FiltersState['project_type'] })
-            }
-          >
-            <SelectTrigger id="filter-project-type" className="w-44">
-              <SelectValue placeholder="All types" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              {PROJECT_TYPES.map((type: ProjectType) => (
-                <SelectItem key={type} value={type}>
-                  {PROJECT_TYPE_LABELS[type]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <Toggle
+          id="filter-has-email"
+          label="Has email"
+          checked={filters.has_email}
+          onChange={(checked) => onChange({ ...filters, has_email: checked })}
+        />
+        <Toggle
+          id="filter-has-website"
+          label="Has website"
+          checked={filters.has_website}
+          onChange={(checked) => onChange({ ...filters, has_website: checked })}
+        />
+        <Toggle
+          id="filter-has-phone"
+          label="Has phone"
+          checked={filters.has_phone}
+          onChange={(checked) => onChange({ ...filters, has_phone: checked })}
+        />
 
         {active && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              onChange({ search: '', stage: 'all', priority: 'all', source: 'all', project_type: 'all' })
-            }
-          >
+          <Button variant="ghost" size="sm" onClick={() => onChange({ ...EMPTY_FILTERS })}>
             <X />
             Clear
           </Button>

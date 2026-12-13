@@ -2,47 +2,18 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import models
 
-STAGES = [
-    ('new', 'New Inquiry'),
-    ('contacted', 'Contacted'),
-    ('qualified', 'Qualified'),
-    ('proposal', 'Proposal Sent'),
-    ('negotiation', 'Negotiation'),
-    ('won', 'Won'),
-    ('lost', 'Lost'),
-]
 
-PROJECT_TYPES = [
-    ('landing-page', 'Landing Page'),
-    ('corporate-website', 'Corporate Website'),
-    ('ecommerce', 'E-commerce'),
-    ('web-app', 'Web App'),
-    ('redesign', 'Redesign'),
-    ('maintenance', 'Maintenance'),
-    ('other', 'Other'),
-]
+class Stage(models.Model):
+    name = models.CharField(max_length=100)
+    color = models.CharField(max_length=7, default='#3b82f6')
+    position = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
 
-PRIORITIES = [
-    ('low', 'Low'),
-    ('medium', 'Medium'),
-    ('high', 'High'),
-]
+    class Meta:
+        ordering = ['position', 'id']
 
-SOURCES = [
-    ('website', 'Website'),
-    ('referral', 'Referral'),
-    ('social', 'Social Media'),
-    ('email', 'Email'),
-    ('cold-outreach', 'Cold Outreach'),
-    ('other', 'Other'),
-    ('google-maps', 'Google Maps'),
-    ('upsto', 'Upsto'),
-]
-
-SOURCE_KEYS = [key for key, _ in SOURCES]
-PROJECT_TYPE_KEYS = [key for key, _ in PROJECT_TYPES]
-PRIORITY_KEYS = [key for key, _ in PRIORITIES]
-STAGE_KEYS = [key for key, _ in STAGES]
+    def __str__(self) -> str:
+        return self.name
 
 
 class EmailTemplate(models.Model):
@@ -59,27 +30,103 @@ class EmailTemplate(models.Model):
         return self.name
 
 
+class ScraperRun(models.Model):
+    """One execution of a scraper script launched from the Scrapers page."""
+
+    STATUS_RUNNING = 'running'
+    STATUS_FINISHED = 'finished'
+    STATUS_FAILED = 'failed'
+    STATUS_STOPPED = 'stopped'
+    STATUS_CHOICES = [
+        (STATUS_RUNNING, 'Running'),
+        (STATUS_FINISHED, 'Finished'),
+        (STATUS_FAILED, 'Failed'),
+        (STATUS_STOPPED, 'Stopped'),
+    ]
+
+    scraper_id = models.PositiveIntegerField()
+    scraper_name = models.CharField(max_length=200)
+    args = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_RUNNING)
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    exit_code = models.IntegerField(null=True, blank=True)
+    log_path = models.CharField(max_length=500, blank=True, default='')
+
+    class Meta:
+        ordering = ['-started_at', '-id']
+
+    def __str__(self) -> str:
+        return f'{self.scraper_name} run #{self.pk} ({self.status})'
+
+
+class EmailSignature(models.Model):
+    """Single-row identity used by the rendered email signature."""
+
+    name = models.CharField(max_length=200)
+    role = models.CharField(max_length=200)
+    company = models.CharField(max_length=200)
+    email = models.EmailField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f'{self.name} <{self.email}>'
+
+    @classmethod
+    def load(cls) -> 'EmailSignature':
+        """Return the stored signature identity, creating defaults if absent."""
+        from .signature import (
+            SIGNATURE_COMPANY,
+            SIGNATURE_EMAIL,
+            SIGNATURE_NAME,
+            SIGNATURE_ROLE,
+        )
+
+        row = cls.objects.order_by('pk').first()
+        if row is None:
+            row = cls.objects.create(
+                name=SIGNATURE_NAME,
+                role=SIGNATURE_ROLE,
+                company=SIGNATURE_COMPANY,
+                email=SIGNATURE_EMAIL,
+            )
+        return row
+
+
 class Lead(models.Model):
+    CONTACT_TYPES = [
+        ('owner', 'Owner'),
+        ('founder', 'Founder'),
+        ('manager', 'Manager'),
+        ('employee', 'Employee'),
+    ]
+
+    # Contact
     contact_name = models.CharField(max_length=200)
-    business_name = models.CharField(max_length=200, blank=True, default='')
+    job_title = models.CharField(max_length=200, blank=True, default='')
     email = models.EmailField(blank=True, default='')
     phone = models.CharField(max_length=50, blank=True, default='')
-    company = models.CharField(max_length=200, blank=True, default='')
-    address = models.CharField(max_length=500, blank=True, default='')
-    business_category = models.CharField(max_length=200, blank=True, default='')
+    linkedin_url = models.URLField(max_length=500, blank=True, default='')
+    contact_type = models.CharField(
+        max_length=20, choices=CONTACT_TYPES, blank=True, default=''
+    )
+
+    # Business
+    business_name = models.CharField(max_length=200, blank=True, default='')
+    company_name = models.CharField(max_length=200, blank=True, default='')
     website = models.CharField(max_length=500, blank=True, default='')
-    google_maps_url = models.CharField(max_length=2048, blank=True, default='')
-    rating = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True, default=None)
-    reviews_count = models.PositiveIntegerField(null=True, blank=True, default=None)
-    project_title = models.CharField(max_length=300)
-    project_type = models.CharField(max_length=50, choices=PROJECT_TYPES, default='other')
-    budget = models.PositiveIntegerField(default=0)
-    source = models.CharField(max_length=50, choices=SOURCES, default='website')
-    priority = models.CharField(max_length=20, choices=PRIORITIES, default='medium')
-    stage = models.CharField(max_length=50, choices=STAGES, default='new')
+    business_category = models.CharField(max_length=200, blank=True, default='')
+    description = models.TextField(blank=True, default='')
+    company_size = models.CharField(max_length=100, blank=True, default='')
+    business_address = models.CharField(max_length=500, blank=True, default='')
+    city = models.CharField(max_length=200, blank=True, default='')
+    state_region = models.CharField(max_length=200, blank=True, default='')
+    country = models.CharField(max_length=200, blank=True, default='')
+    postal_code = models.CharField(max_length=20, blank=True, default='')
+
+    # System
+    stage = models.ForeignKey(Stage, on_delete=models.PROTECT, related_name='leads')
     order = models.PositiveIntegerField(default=0)
-    notes = models.TextField(blank=True, default='')
-    due_date = models.DateField(null=True, blank=True)
     email_sent = models.BooleanField(default=False)
     email_seen = models.BooleanField(default=False)
     email_sent_at = models.DateTimeField(null=True, blank=True)
@@ -95,25 +142,10 @@ class Lead(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ['stage', 'order', '-created_at']
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(budget__gte=0),
-                name='lead_budget_non_negative',
-            ),
-            models.CheckConstraint(
-                condition=models.Q(rating__isnull=True)
-                | (models.Q(rating__gte=0) & models.Q(rating__lte=5)),
-                name='lead_rating_range_0_5',
-            ),
-            models.CheckConstraint(
-                condition=models.Q(reviews_count__isnull=True) | models.Q(reviews_count__gte=0),
-                name='lead_reviews_count_non_negative',
-            ),
-        ]
+        ordering = ['stage__position', 'order', '-created_at']
 
     def __str__(self) -> str:
-        return f'{self.project_title} - {self.contact_name}'
+        return self.business_name or self.contact_name
 
     @property
     def email_status(self) -> str:

@@ -1,35 +1,12 @@
-from decimal import Decimal
-
 from django.db import transaction
 from django.db.models import Max
 from rest_framework import serializers
 
 from .email_campaigns import MAX_BULK_EMAILS
-from .models import PRIORITIES, PROJECT_TYPES, SOURCES, STAGES, EmailTemplate, Lead
-
-RATING_MIN = Decimal('0')
-RATING_MAX = Decimal('5')
-
-
-class NullableDecimalField(serializers.DecimalField):
-    """DecimalField that treats blank string input as null."""
-
-    def validate_empty_values(self, data):
-        if isinstance(data, str) and data.strip() == '':
-            return (True, None)
-        return super().validate_empty_values(data)
-
-
-class NullableIntegerField(serializers.IntegerField):
-    """IntegerField that treats blank string input as null."""
-
-    def validate_empty_values(self, data):
-        if isinstance(data, str) and data.strip() == '':
-            return (True, None)
-        return super().validate_empty_values(data)
-
+from .models import EmailSignature, EmailTemplate, Lead, Stage
 
 MAX_TEMPLATE_BODY_LENGTH = 10000
+HEX_COLOR_PATTERN = r'^#[0-9a-fA-F]{6}$'
 
 
 class EmailTemplateSerializer(serializers.ModelSerializer):
@@ -58,6 +35,9 @@ class BulkEmailSendSerializer(serializers.Serializer):
     only_unsent = serializers.BooleanField(default=True)
     limit = serializers.IntegerField(min_value=1, max_value=MAX_BULK_EMAILS, default=100)
     dry_run = serializers.BooleanField(default=False)
+    delay_seconds = serializers.IntegerField(
+        min_value=0, max_value=3600, required=False, default=5
+    )
 
     def validate(self, attrs):
         if attrs['selection'] == 'selected' and not attrs.get('lead_ids'):
@@ -71,34 +51,70 @@ class BulkEmailSendSerializer(serializers.Serializer):
         return attrs
 
 
+class EmailSignatureSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(required=True, allow_blank=False, max_length=200)
+    role = serializers.CharField(required=True, allow_blank=False, max_length=200)
+    company = serializers.CharField(required=True, allow_blank=False, max_length=200)
+    email = serializers.EmailField(required=True)
+
+    class Meta:
+        model = EmailSignature
+        fields = ['name', 'role', 'company', 'email']
+
+
+class StageSerializer(serializers.ModelSerializer):
+    """Stage with a computed lead_count; position is assigned on create."""
+
+    lead_count = serializers.SerializerMethodField()
+    color = serializers.RegexField(
+        regex=HEX_COLOR_PATTERN,
+        max_length=7,
+        min_length=7,
+        default='#3b82f6',
+    )
+
+    class Meta:
+        model = Stage
+        fields = ['id', 'name', 'color', 'position', 'lead_count']
+        read_only_fields = ['id']
+
+    def get_lead_count(self, obj) -> int:
+        annotated = getattr(obj, 'lead_count', None)
+        if annotated is not None:
+            return annotated
+        return obj.leads.count()
+
+    def create(self, validated_data):
+        validated_data['position'] = (
+            Stage.objects.aggregate(max_position=Max('position'))['max_position'] or 0
+        ) + 1
+        return Stage.objects.create(**validated_data)
+
+
 class LeadSerializer(serializers.ModelSerializer):
     contact_name = serializers.CharField(required=True, max_length=200)
-    business_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    job_title = serializers.CharField(required=False, allow_blank=True, max_length=200)
     email = serializers.EmailField(required=False, allow_blank=True)
     phone = serializers.CharField(required=False, allow_blank=True, max_length=50)
-    company = serializers.CharField(required=False, allow_blank=True, max_length=200)
-    address = serializers.CharField(required=False, allow_blank=True, max_length=500)
-    business_category = serializers.CharField(required=False, allow_blank=True, max_length=200)
-    website = serializers.CharField(required=False, allow_blank=True, max_length=500)
-    google_maps_url = serializers.CharField(required=False, allow_blank=True, max_length=2048)
-    project_title = serializers.CharField(required=True, max_length=300)
-    project_type = serializers.ChoiceField(choices=PROJECT_TYPES, required=False)
-    budget = serializers.IntegerField(required=False, min_value=0)
-    source = serializers.ChoiceField(choices=SOURCES, required=False)
-    priority = serializers.ChoiceField(choices=PRIORITIES, required=False)
-    stage = serializers.ChoiceField(choices=STAGES, required=False)
-    order = serializers.IntegerField(read_only=True)
-    rating = NullableDecimalField(
-        max_digits=3,
-        decimal_places=1,
-        min_value=RATING_MIN,
-        max_value=RATING_MAX,
-        required=False,
-        allow_null=True,
+    linkedin_url = serializers.URLField(required=False, allow_blank=True, max_length=500)
+    contact_type = serializers.ChoiceField(
+        choices=Lead.CONTACT_TYPES, required=False, allow_blank=True
     )
-    reviews_count = NullableIntegerField(required=False, min_value=0, allow_null=True)
-    notes = serializers.CharField(required=False, allow_blank=True)
-    due_date = serializers.DateField(required=False, allow_null=True)
+    business_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    company_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    website = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    business_category = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    description = serializers.CharField(required=False, allow_blank=True)
+    company_size = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    business_address = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    city = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    state_region = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    country = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    postal_code = serializers.CharField(required=False, allow_blank=True, max_length=20)
+    stage = serializers.PrimaryKeyRelatedField(
+        queryset=Stage.objects.all(), required=False
+    )
+    order = serializers.IntegerField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
     email_sent = serializers.BooleanField(read_only=True)
@@ -119,25 +135,24 @@ class LeadSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'contact_name',
-            'business_name',
+            'job_title',
             'email',
             'phone',
-            'company',
-            'address',
-            'business_category',
+            'linkedin_url',
+            'contact_type',
+            'business_name',
+            'company_name',
             'website',
-            'google_maps_url',
-            'rating',
-            'reviews_count',
-            'project_title',
-            'project_type',
-            'budget',
-            'source',
-            'priority',
+            'business_category',
+            'description',
+            'company_size',
+            'business_address',
+            'city',
+            'state_region',
+            'country',
+            'postal_code',
             'stage',
             'order',
-            'notes',
-            'due_date',
             'created_at',
             'updated_at',
             'email_sent',
@@ -153,14 +168,39 @@ class LeadSerializer(serializers.ModelSerializer):
             'email_message_id',
             'email_thread_id',
         ]
-        read_only_fields = ['id', 'order', 'created_at', 'updated_at']
+        read_only_fields = [
+            'id',
+            'order',
+            'created_at',
+            'updated_at',
+            'email_sent',
+            'email_seen',
+            'email_sent_at',
+            'email_seen_at',
+            'email_last_template',
+            'email_last_error',
+            'email_tracking_token',
+            'email_send_count',
+            'email_open_count',
+            'email_message_id',
+            'email_thread_id',
+        ]
 
     def get_email_status(self, obj: Lead) -> str:
         return obj.email_status
 
     def create(self, validated_data):
-        stage = validated_data.get('stage') or 'new'
         with transaction.atomic():
-            max_order = Lead.objects.filter(stage=stage).aggregate(max_order=Max('order'))['max_order']
+            stage = validated_data.get('stage')
+            if stage is None:
+                stage = Stage.objects.order_by('position', 'id').first()
+                if stage is None:
+                    raise serializers.ValidationError(
+                        {'stage': 'No stages configured.'}
+                    )
+                validated_data['stage'] = stage
+            max_order = Lead.objects.filter(stage=stage).aggregate(
+                max_order=Max('order')
+            )['max_order']
             validated_data['order'] = 0 if max_order is None else max_order + 1
             return Lead.objects.create(**validated_data)

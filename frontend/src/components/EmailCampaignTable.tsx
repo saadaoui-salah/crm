@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import type { Lead } from '@/lib/types'
-import { SOURCE_LABELS } from '@/lib/types'
 import { formatDateTime } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -90,7 +89,7 @@ export function EmailCampaignTable({
               </th>
               <th className="px-3 py-2.5 font-medium">Business</th>
               <th className="px-3 py-2.5 font-medium">Email</th>
-              <th className="px-3 py-2.5 font-medium">Source</th>
+              <th className="px-3 py-2.5 font-medium">Category</th>
               <th className="px-3 py-2.5 font-medium">Status</th>
               <th className="px-3 py-2.5 font-medium">Sent</th>
               <th className="px-3 py-2.5 font-medium">Seen</th>
@@ -122,7 +121,9 @@ export function EmailCampaignTable({
                     <td className="max-w-64 px-3 py-2.5 align-top">
                       <p className="truncate font-medium">{name}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {lead.contact_name !== name ? lead.contact_name : lead.project_title}
+                        {lead.contact_name !== name
+                          ? lead.contact_name
+                          : lead.job_title || lead.business_category}
                       </p>
                     </td>
                     <td className="max-w-56 px-3 py-2.5 align-top">
@@ -145,7 +146,7 @@ export function EmailCampaignTable({
                       )}
                     </td>
                     <td className="px-3 py-2.5 align-top">
-                      <Badge variant="outline">{SOURCE_LABELS[lead.source] ?? lead.source}</Badge>
+                      <Badge variant="outline">{lead.business_category || '—'}</Badge>
                     </td>
                     <td className="px-3 py-2.5 align-top">
                       <Badge variant="outline" className={STATUS_CLASSES[status] ?? ''}>

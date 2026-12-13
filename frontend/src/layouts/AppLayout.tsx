@@ -1,0 +1,138 @@
+import { useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Bot, Columns3, FileText, ListPlus, Mail, Menu, PenLine, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Toaster } from '@/components/ui/sonner'
+
+interface NavItem {
+  to: string
+  label: string
+  icon: typeof Columns3
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { to: '/pipeline', label: 'Pipeline', icon: Columns3 },
+  { to: '/scrapers', label: 'Scrapers', icon: Bot },
+  { to: '/emails', label: 'Emails', icon: Mail },
+  { to: '/leads', label: 'Insert Leads', icon: ListPlus },
+  { to: '/signatures', label: 'Signatures', icon: PenLine },
+  { to: '/templates', label: 'Email Templates', icon: FileText },
+]
+
+function BrandHeader() {
+  return (
+    <div className="flex items-center gap-2.5 px-4 py-4">
+      <img
+        src="/leadora-mark-white.png"
+        alt=""
+        className="h-8 w-auto shrink-0"
+        aria-hidden
+      />
+      <div className="min-w-0">
+        <p className="truncate text-sm leading-tight font-semibold text-white">Leadora</p>
+        <p className="truncate text-xs text-zinc-400">Leads pipeline for web projects</p>
+      </div>
+    </div>
+  )
+}
+
+function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <nav className="flex-1 space-y-1 px-2" aria-label="Main navigation">
+      {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            cn(
+              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-zinc-400 transition-colors',
+              'hover:bg-white/5 hover:text-zinc-100',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500',
+              isActive && 'bg-white/10 font-medium text-white',
+            )
+          }
+        >
+          <Icon className="size-4 shrink-0" />
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
+/**
+ * App shell: fixed dark sidebar (collapsible drawer on small screens)
+ * with page content rendered through the react-router <Outlet/>.
+ */
+export default function AppLayout() {
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const location = useLocation()
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/10 bg-[#0B2F24] md:flex">
+        <BrandHeader />
+        <SidebarNav />
+        <div className="border-t border-white/10 px-4 py-3 text-xs text-zinc-500">
+          Leadora
+        </div>
+      </aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 md:hidden"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden
+        />
+      )}
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-white/10 bg-[#0B2F24] transition-transform md:hidden',
+          mobileOpen ? 'translate-x-0' : '-translate-x-full',
+        )}
+        aria-hidden={!mobileOpen}
+      >
+        <div className="flex items-center justify-between pr-3">
+          <BrandHeader />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-zinc-400 hover:text-white"
+            aria-label="Close menu"
+            onClick={() => setMobileOpen(false)}
+          >
+            <X />
+          </Button>
+        </div>
+        <SidebarNav onNavigate={() => setMobileOpen(false)} />
+      </aside>
+
+      <div className="md:pl-64">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur md:px-6">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="md:hidden"
+            aria-label="Open menu"
+            onClick={() => setMobileOpen(true)}
+          >
+            <Menu />
+          </Button>
+          <p className="text-sm font-medium text-muted-foreground">
+            {NAV_ITEMS.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Leadora'}
+          </p>
+        </header>
+
+        <main className="mx-auto max-w-[1800px] space-y-5 px-4 py-5 md:px-6">
+          <Outlet />
+        </main>
+      </div>
+
+      <Toaster richColors position="top-right" />
+    </div>
+  )
+}

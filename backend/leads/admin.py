@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import EmailTemplate, Lead
+from .models import EmailSignature, EmailTemplate, Lead, ScraperRun, Stage
 
 
 @admin.register(EmailTemplate)
@@ -10,15 +10,20 @@ class EmailTemplateAdmin(admin.ModelAdmin):
     ordering = ('name',)
 
 
+@admin.register(Stage)
+class StageAdmin(admin.ModelAdmin):
+    list_display = ('name', 'color', 'position', 'created_at')
+    search_fields = ('name',)
+    ordering = ('position', 'id')
+
+
 @admin.register(Lead)
 class LeadAdmin(admin.ModelAdmin):
     list_display = (
-        'project_title',
-        'business_name',
         'contact_name',
+        'business_name',
+        'company_name',
         'stage',
-        'priority',
-        'source',
         'order',
         'email_sent',
         'email_seen',
@@ -27,23 +32,33 @@ class LeadAdmin(admin.ModelAdmin):
     )
     list_filter = (
         'stage',
-        'priority',
-        'source',
-        'project_type',
+        'contact_type',
         'business_category',
         'email_sent',
         'email_seen',
     )
     search_fields = (
-        'project_title',
         'contact_name',
+        'job_title',
         'business_name',
-        'company',
+        'company_name',
         'email',
         'phone',
-        'address',
+        'business_address',
         'website',
-        'google_maps_url',
+        'city',
         'business_category',
     )
-    ordering = ('stage', 'order', '-created_at')
+    ordering = ('stage__position', 'order', '-created_at')
+
+
+@admin.register(ScraperRun)
+class ScraperRunAdmin(admin.ModelAdmin):
+    list_display = ('scraper_name', 'status', 'exit_code', 'started_at', 'finished_at')
+    list_filter = ('status', 'scraper_id')
+    ordering = ('-started_at', '-id')
+
+
+@admin.register(EmailSignature)
+class EmailSignatureAdmin(admin.ModelAdmin):
+    list_display = ('name', 'role', 'company', 'email', 'updated_at')

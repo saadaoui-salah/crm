@@ -1,76 +1,44 @@
-import type { Priority, ProjectType, Source, Stage } from './types'
+import type { ContactType } from './types'
 
-export interface StageMeta {
-  key: Stage
-  label: string
+/** Palette used when creating a stage (or recoloring one to a preset). */
+export const STAGE_COLOR_PALETTE = [
+  '#3b82f6', // blue
+  '#0ea5e9', // sky
+  '#8b5cf6', // violet
+  '#ec4899', // pink
+  '#f59e0b', // amber
+  '#f97316', // orange
+  '#10b981', // emerald
+  '#64748b', // slate
+  '#ef4444', // red
+  '#14b8a6', // teal
+] as const
+
+export const DEFAULT_STAGE_COLOR = STAGE_COLOR_PALETTE[0]
+
+/** Pick the next palette color by creation index so columns stay distinct. */
+export function stageColorForIndex(index: number): string {
+  return STAGE_COLOR_PALETTE[index % STAGE_COLOR_PALETTE.length]
 }
 
-export const STAGES: StageMeta[] = [
-  { key: 'new', label: 'New Inquiry' },
-  { key: 'contacted', label: 'Contacted' },
-  { key: 'qualified', label: 'Qualified' },
-  { key: 'proposal', label: 'Proposal Sent' },
-  { key: 'negotiation', label: 'Negotiation' },
-  { key: 'won', label: 'Won' },
-  { key: 'lost', label: 'Lost' },
+export const CONTACT_TYPES: { value: ContactType; label: string }[] = [
+  { value: '', label: 'Not specified' },
+  { value: 'owner', label: 'Owner' },
+  { value: 'founder', label: 'Founder' },
+  { value: 'manager', label: 'Manager' },
+  { value: 'employee', label: 'Employee' },
 ]
 
-export const STAGE_KEYS: Stage[] = STAGES.map((stage) => stage.key)
+export const CONTACT_TYPE_LABELS: Record<ContactType, string> = Object.fromEntries(
+  CONTACT_TYPES.map((option) => [option.value, option.label]),
+) as Record<ContactType, string>
 
-export const STAGE_LABELS: Record<Stage, string> = {
-  new: 'New Inquiry',
-  contacted: 'Contacted',
-  qualified: 'Qualified',
-  proposal: 'Proposal Sent',
-  negotiation: 'Negotiation',
-  won: 'Won',
-  lost: 'Lost',
-}
-
-export const PROJECT_TYPES: { value: ProjectType; label: string }[] = [
-  { value: 'landing-page', label: 'Landing Page' },
-  { value: 'corporate-website', label: 'Corporate Website' },
-  { value: 'ecommerce', label: 'E-commerce' },
-  { value: 'web-app', label: 'Web App' },
-  { value: 'redesign', label: 'Redesign' },
-  { value: 'maintenance', label: 'Maintenance' },
-  { value: 'other', label: 'Other' },
+export const COMPANY_SIZES: { value: string; label: string }[] = [
+  { value: '', label: 'Not specified' },
+  { value: '1-10', label: '1–10' },
+  { value: '11-50', label: '11–50' },
+  { value: '51-200', label: '51–200' },
+  { value: '201-500', label: '201–500' },
+  { value: '501-1000', label: '501–1000' },
+  { value: '1000+', label: '1000+' },
 ]
-
-export const PROJECT_TYPE_LABELS: Record<ProjectType, string> =
-  Object.fromEntries(PROJECT_TYPES.map((t) => [t.value, t.label])) as Record<
-    ProjectType,
-    string
-  >
-
-export const PRIORITIES: { value: Priority; label: string }[] = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-]
-
-export const PRIORITY_LABELS: Record<Priority, string> = {
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-}
-
-export const SOURCES: { value: Source; label: string }[] = [
-  { value: 'website', label: 'Website' },
-  { value: 'referral', label: 'Referral' },
-  { value: 'social', label: 'Social' },
-  { value: 'email', label: 'Email' },
-  { value: 'cold-outreach', label: 'Cold Outreach' },
-  { value: 'google-maps', label: 'Google Maps' },
-  { value: 'upsto', label: 'Upsto' },
-  { value: 'other', label: 'Other' },
-]
-
-export const SOURCE_LABELS: Record<Source, string> = Object.fromEntries(
-  SOURCES.map((s) => [s.value, s.label]),
-) as Record<Source, string>
-
-export const DEFAULT_PROJECT_TYPE: ProjectType = 'landing-page'
-export const DEFAULT_SOURCE: Source = 'website'
-export const DEFAULT_PRIORITY: Priority = 'medium'
-export const DEFAULT_STAGE: Stage = 'new'
