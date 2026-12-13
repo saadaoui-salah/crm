@@ -45,13 +45,45 @@ beyond the Gmail API for sending.
 
 ## Quickstart
 
-Prerequisites: **Python 3.x** (tested on 3.14), **Node.js 20.19+ or 22+**,
-pip and npm.
+### Docker (recommended)
+
+Prerequisite: **Docker** with the Compose plugin (Docker Desktop on Windows/macOS).
+
+```bash
+git clone https://github.com/saadaoui-salah/leadora.git
+cd leadora
+docker compose up --build
+```
+
+Open <http://localhost:5173>. The API is served at <http://localhost:8000/api>.
+
+What the compose stack does:
+
+- **backend** installs `backend/requirements.txt`, runs migrations on boot, then
+  serves Django on port 8000. The source tree is bind-mounted for live editing
+  and the SQLite database is persisted at `backend/db.sqlite3` on the host.
+- **frontend** installs npm dependencies and serves Vite on port 5173, with
+  `node_modules` kept in a named volume so the host bind mount doesn't hide it.
+
+Stop with `Ctrl+C`, or `docker compose down`. On older Docker installs use
+`docker-compose` instead of `docker compose`.
+
+Optional `.env` file next to `docker-compose.yml` for the Gmail/tracking
+passthrough variables:
+
+```bash
+EMAIL_TRACKING_BASE_URL=      # public URL for real open-tracking
+GMAIL_SEND_TOKEN_PATH=       # path to the gmail.send OAuth token
+```
+
+### Manual installation
+
+Prerequisites: **Python 3.12+**, **Node.js 20.19+ or 22+**, pip and npm.
 
 ```bash
 # 1. Backend (terminal A)
 cd backend
-pip install django djangorestframework django-cors-headers google-api-python-client google-auth google-auth-oauthlib
+pip install -r requirements.txt
 python manage.py migrate
 python manage.py runserver 127.0.0.1:8000 --noreload
 
@@ -61,16 +93,14 @@ npm install
 npm run dev -- --port 5173
 ```
 
-Open <http://localhost:5173>. The API is served at <http://localhost:8000/api>.
-
-Run the test suite and production build with:
+### Tests and production build
 
 ```bash
-cd backend && python manage.py test     # 43+ tests
+cd backend && python manage.py test     # 96 tests
 cd frontend && npm run build            # tsc -b && vite build
 ```
 
-Email sending needs Gmail OAuth tokens — see
+Email sending needs Gmail OAuth tokens (or SMTP credentials) — see
 [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md). Everything else works out of the box.
 
 ## Project structure
@@ -82,15 +112,20 @@ crm/
 │   ├── db.sqlite3              # git-ignored
 │   ├── config/                 # Django project (settings.py, urls.py)
 │   └── leads/                  # the only app
-│       ├── models.py           # Stage, Lead, EmailTemplate
+│       ├── models.py           # Stage, Lead, EmailTemplate, ScraperRun, EmailSignature
 │       ├── serializers.py      # DRF serializers + validation
 │       ├── urls.py             # /api/ routes
 │       ├── views.py            # email templates, bulk send, tracking pixel, signature assets
 │       ├── views_leads.py      # lead CRUD, pool, categories, bulk-move, reorder
 │       ├── views_stages.py     # stage CRUD + reorder
-│       ├── email_campaigns.py  # template rendering + Gmail sending
+│       ├── views_scrapers.py   # scraper registry, run/stop endpoints
+│       ├── views_signature.py  # signature settings, preview, uploads
+│       ├── scraper_registry.py # registered scraper scripts + argument specs
+│       ├── scraper_runner.py   # subprocess lifecycle, logs, status
+│       ├── send_jobs.py        # background bulk-email jobs with delay
+│       ├── email_campaigns.py  # template rendering + Gmail/SMTP sending
 │       ├── signature.py        # signature card rendering
-│       └── migrations/         # 0001–0005 (0005 = v2 stage/lead restructure)
+│       └── migrations/         # 0001–0006 (0005 = v2 stage/lead restructure)
 ├── frontend/
 │   ├── src/
 │   │   ├── pages/              # Pipeline, Scrapers, Emails, Insert Leads, Signatures, Templates
