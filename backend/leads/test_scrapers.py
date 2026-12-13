@@ -25,8 +25,13 @@ class RegistryTests(APITestCase):
             resolve_script('../outside.py')
 
     def test_build_argv_for_scrapy_spider(self):
-        definition = get_definition(1)
-        argv = build_argv(definition, {'query': 'coffee shops', 'max_places': 5})
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / 'core' / 'spiders' / 'google_maps.py'
+            script.parent.mkdir(parents=True)
+            script.write_text('', encoding='utf-8')
+            with override_settings(SCRAPERS_DIR=tmp):
+                definition = get_definition(1)
+                argv = build_argv(definition, {'query': 'coffee shops', 'max_places': 5})
         self.assertIn('scrapy', argv)
         self.assertIn('google_maps', argv)
         self.assertIn('-a', argv)

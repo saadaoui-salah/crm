@@ -30,18 +30,17 @@
 
 ## Product preview
 
-Application screenshots are not checked into the repository yet. The placeholders
-below are the exact views and filenames planned for `docs/assets/screenshots/` —
-no fabricated screenshots are shown.
+<p align="center">
+  <img src="docs/assets/screenshots/app-tour.gif" alt="Leadora app tour: pipeline, lead form, lead pool, scrapers, email campaign and signature" width="100%" />
+</p>
 
-| View | Placeholder | What it will show |
-|------|-------------|-------------------|
-| Pipeline | `pipeline.png` | Dynamic kanban stages with paginated lead cards |
-| Lead pool | `lead-pool.png` | Filters (category, has email/website/phone, search) and bulk add to stage |
-| Lead form | `lead-form.png` | Contact and business fields for creating a lead |
-| Scrapers | `scrapers.png` | Scraper argument forms, run history and live status |
-| Email campaign | `email-campaign.png` | Template selection, dry-run preview and send progress |
-| Signature | `signature.png` | Signature settings, asset uploads and live preview |
+Screenshots captured from the running application:
+
+| View | View |
+|------|------|
+| **Pipeline**<br>![Pipeline](docs/assets/screenshots/pipeline.jpg) | **Insert leads**<br>![Lead pool](docs/assets/screenshots/lead-pool.jpg) |
+| **Lead form**<br>![Lead form](docs/assets/screenshots/lead-form.jpg) | **Scrapers**<br>![Scrapers](docs/assets/screenshots/scrapers.jpg) |
+| **Email campaign**<br>![Email campaign](docs/assets/screenshots/email-campaign.jpg) | **Signature**<br>![Signature](docs/assets/screenshots/signature.jpg) |
 
 The email signature card itself can be previewed from the repository:
 open [`frontend/public/signature-card.html`](frontend/public/signature-card.html).
