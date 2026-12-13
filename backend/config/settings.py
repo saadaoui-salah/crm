@@ -156,6 +156,10 @@ EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '30') or 30)
 EMAIL_SEND_JOBS_INLINE = os.environ.get(
     'EMAIL_SEND_JOBS_INLINE', ''
 ).strip().lower() in ('1', 'true', 'yes')
+# Tests set this so CSV import jobs run on the request thread (SQLite visibility).
+LEAD_IMPORT_JOBS_INLINE = os.environ.get(
+    'LEAD_IMPORT_JOBS_INLINE', ''
+).strip().lower() in ('1', 'true', 'yes')
 
 REST_FRAMEWORK = {
     'DEFAULT_RENDERER_CLASSES': [

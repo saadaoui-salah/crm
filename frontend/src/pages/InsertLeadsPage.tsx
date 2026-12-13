@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { toast } from 'sonner'
-import { ListPlus } from 'lucide-react'
+import { Download, ListPlus, Upload } from 'lucide-react'
 import type { Lead, Stage } from '@/lib/types'
-import { api, getErrorMessage } from '@/lib/api'
+import { api, getErrorMessage, type LeadPoolParams } from '@/lib/api'
 import { EMPTY_POOL_FILTERS, type PoolFilters } from '@/lib/leadPool'
 import { Button } from '@/components/ui/button'
 import {
@@ -39,6 +39,10 @@ export function InsertLeadsPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [targetStage, setTargetStage] = useState<number | null>(null)
   const [moving, setMoving] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importProcessed, setImportProcessed] = useState(0)
+  const [exporting, setExporting] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const loadMeta = useCallback(async () => {
     try {
@@ -58,21 +62,25 @@ export function InsertLeadsPage() {
     void loadMeta()
   }, [loadMeta])
 
-  const loadPool = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const params: Parameters<typeof api.leads.pool>[0] = {
-        page: page + 1,
-        page_size: PAGE_SIZE,
-      }
+  const buildParams = useCallback(
+    (pageNumber: number): LeadPoolParams => {
+      const params: LeadPoolParams = { page: pageNumber + 1, page_size: PAGE_SIZE }
       if (filters.category !== 'all') params.category = filters.category
       if (filters.has_email) params.has_email = true
       if (filters.has_website) params.has_website = true
       if (filters.has_phone) params.has_phone = true
       const search = filters.search.trim()
       if (search) params.search = search
-      setData(await api.leads.pool(params))
+      return params
+    },
+    [filters],
+  )
+
+  const loadPool = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      setData(await api.leads.pool(buildParams(page)))
     } catch (err) {
       const message = getErrorMessage(err)
       setError(message)
@@ -80,7 +88,7 @@ export function InsertLeadsPage() {
     } finally {
       setLoading(false)
     }
-  }, [filters, page])
+  }, [buildParams, page])
 
   // Fetch on filter/page change; debounce keystrokes in the search box.
   useEffect(() => {
@@ -147,13 +155,92 @@ export function InsertLeadsPage() {
     }
   }
 
+  async function handleImportFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setImporting(true)
+    try {
+      const { job_id } = await api.leads.importCsv(file)
+      let job = await api.leads.getImportJob(job_id)
+      for (let attempt = 0; job.state === 'running' && attempt < 240; attempt++) {
+        setImportProcessed(job.processed)
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        job = await api.leads.getImportJob(job_id)
+      }
+      setImportProcessed(job.processed)
+      const summary =
+        job.state === 'failed'
+          ? 'Import failed.'
+          : `${job.created} lead${job.created === 1 ? '' : 's'} imported${
+              job.skipped ? `, ${job.skipped} skipped` : ''
+            }.`
+      if (job.state === 'failed' || job.errors.length > 0) {
+        toast.warning(summary, { description: job.errors.slice(0, 3).join('\n') })
+      } else {
+        toast.success(summary)
+      }
+      setReloadKey((value) => value + 1)
+      void loadMeta()
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setImporting(false)
+      setImportProcessed(0)
+    }
+  }
+
+  async function handleExport() {
+    setExporting(true)
+    try {
+      const { page: _page, page_size: _pageSize, ...activeFilters } = buildParams(0)
+      await api.leads.exportCsv(activeFilters)
+      toast.success('Leads exported.')
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold">Insert Leads</h1>
-        <p className="text-sm text-muted-foreground">
-          Browse the scraped lead pool and move leads into pipeline stages.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">Insert Leads</h1>
+          <p className="text-sm text-muted-foreground">
+            Browse the scraped lead pool and move leads into pipeline stages.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={(event) => void handleImportFile(event)}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={importing}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload />
+            {importing
+              ? `Importing…${importProcessed ? ` ${importProcessed} rows` : ''}`
+              : 'Import CSV'}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={exporting}
+            onClick={() => void handleExport()}
+          >
+            <Download />
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </Button>
+        </div>
       </div>
 
       <LeadPoolFilters

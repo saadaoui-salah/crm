@@ -240,7 +240,9 @@ Never put OAuth tokens, SMTP passwords or `.env` files in git
 
 ## Architecture
 
-Two processes talk over a JSON REST API; all state lives in SQLite.
+Two processes talk over a JSON REST API; all state lives in SQLite. The
+backend is split into three Django apps: `leads` (pipeline), `outreach`
+(email) and `scrapers`.
 
 ```mermaid
 flowchart LR
@@ -248,15 +250,17 @@ flowchart LR
     UI[React 19 SPA<br/>Vite · router · dnd-kit]
   end
 
-  API[Django 6 + DRF<br/>/api/*]
+  API[Django 6 + DRF<br/>leads · outreach · scrapers]
   DB[(SQLite<br/>db.sqlite3)]
 
   subgraph Automation
     Runner[Scraper runner<br/>subprocess + logs]
-    Jobs[Bulk email jobs<br/>delay + progress]
+    MailJobs[Bulk email jobs<br/>delay + progress]
+    ImportJobs[CSV import jobs<br/>rows + progress]
   end
 
-  Ext[External scrapers directory<br/>Google Maps spider]
+  InRepo[In-repo scrapers<br/>scrapers/google_maps]
+  Ext[Optional external scripts<br/>SCRAPERS_DIR]
   Gmail[Gmail API<br/>OAuth2]
   SMTP[SMTP server]
   Pixel[Tracking pixel<br/>/api/email-tracking/token.gif]
@@ -265,20 +269,25 @@ flowchart LR
   UI -->|fetch JSON| API
   API --> DB
   API --> Runner
+  Runner --> InRepo
   Runner --> Ext
-  API --> Jobs
-  Jobs --> Gmail
-  Jobs --> SMTP
+  API --> ImportJobs
+  ImportJobs --> DB
+  API --> MailJobs
+  MailJobs --> Gmail
+  MailJobs --> SMTP
   Gmail --> Pixel
   SMTP --> Pixel
   Pixel -->|marks lead seen| DB
   API --> Assets
 ```
 
-Request flow: `leads/urls.py` routes → a view module (`views.py`,
-`views_leads.py`, `views_stages.py`, `views_scrapers.py`, `views_signature.py`)
-→ serializer validation → ORM → JSON. Bulk email sending and scraper processes
-run in background threads so the API stays responsive.
+Request flow: `leads/urls.py`, `outreach/urls.py` and `scrapers/urls.py`
+route each endpoint to its view module (`views_leads.py`, `views_stages.py`,
+`views_csv.py`, `outreach/views.py`, `views_signature.py`,
+`scrapers/views_scrapers.py`) → serializer validation → ORM → JSON. Bulk
+email sends, CSV imports and scraper processes run in background threads
+(jobs polled by the frontend) so the API stays responsive.
 
 <details>
 <summary><strong>Repository layout</strong></summary>

@@ -170,6 +170,38 @@ export interface LeadPoolPage {
   results: Lead[]
 }
 
+export interface LeadPoolParams {
+  page?: number
+  page_size?: number
+  category?: string
+  has_email?: boolean
+  has_website?: boolean
+  has_phone?: boolean
+  search?: string
+}
+
+export interface LeadImportJob {
+  state: 'running' | 'finished' | 'failed'
+  file_name: string
+  processed: number
+  created: number
+  skipped: number
+  errors: string[]
+}
+
+function poolQuery(params: LeadPoolParams): string {
+  const query = new URLSearchParams()
+  if (params.page != null) query.set('page', String(params.page))
+  if (params.page_size != null) query.set('page_size', String(params.page_size))
+  if (params.category) query.set('category', params.category)
+  if (params.has_email) query.set('has_email', 'true')
+  if (params.has_website) query.set('has_website', 'true')
+  if (params.has_phone) query.set('has_phone', 'true')
+  if (params.search) query.set('search', params.search)
+  const suffix = query.toString()
+  return suffix ? `?${suffix}` : ''
+}
+
 export const api = {
   listLeads(): Promise<Lead[]> {
     return request<Lead[]>('/leads/')
@@ -190,25 +222,8 @@ export const api = {
     })
   },
   leads: {
-    pool(params: {
-      page?: number
-      page_size?: number
-      category?: string
-      has_email?: boolean
-      has_website?: boolean
-      has_phone?: boolean
-      search?: string
-    }): Promise<LeadPoolPage> {
-      const query = new URLSearchParams()
-      if (params.page != null) query.set('page', String(params.page))
-      if (params.page_size != null) query.set('page_size', String(params.page_size))
-      if (params.category) query.set('category', params.category)
-      if (params.has_email) query.set('has_email', 'true')
-      if (params.has_website) query.set('has_website', 'true')
-      if (params.has_phone) query.set('has_phone', 'true')
-      if (params.search) query.set('search', params.search)
-      const suffix = query.toString() ? `?${query.toString()}` : ''
-      return request<LeadPoolPage>(`/leads/pool/${suffix}`)
+    pool(params: LeadPoolParams): Promise<LeadPoolPage> {
+      return request<LeadPoolPage>(`/leads/pool/${poolQuery(params)}`)
     },
     categories(): Promise<string[]> {
       return request<string[]>('/leads/categories/')
@@ -218,6 +233,32 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ lead_ids: leadIds, stage }),
       })
+    },
+    importCsv(file: File): Promise<{ job_id: string; state: string }> {
+      const form = new FormData()
+      form.append('file', file)
+      return request<{ job_id: string; state: string }>('/leads/import/', {
+        method: 'POST',
+        body: form,
+      })
+    },
+    getImportJob(jobId: string): Promise<LeadImportJob> {
+      return request<LeadImportJob>(`/leads/import-jobs/${jobId}/`)
+    },
+    async exportCsv(params: LeadPoolParams = {}): Promise<void> {
+      const response = await fetch(`${API_BASE_URL}/leads/export/${poolQuery(params)}`)
+      if (!response.ok) {
+        throw new ApiError('Export failed. Check that the backend is running.', response.status)
+      }
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'leads.csv'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
     },
   },
   stages: {
