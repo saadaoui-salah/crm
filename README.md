@@ -31,16 +31,8 @@
 ## Product preview
 
 <p align="center">
-  <img src="docs/assets/screenshots/app-tour.gif" alt="Leadora app tour: pipeline, lead form, lead pool, scrapers, email campaign and signature" width="100%" />
+  <img src="docs/assets/screenshots/app-tour.gif" alt="Leadora app tour: pipeline, scrapers, emails, insert leads, signatures and email templates" width="100%" />
 </p>
-
-Screenshots captured from the running application:
-
-| View | View |
-|------|------|
-| **Pipeline**<br>![Pipeline](docs/assets/screenshots/pipeline.jpg) | **Insert leads**<br>![Lead pool](docs/assets/screenshots/lead-pool.jpg) |
-| **Lead form**<br>![Lead form](docs/assets/screenshots/lead-form.jpg) | **Scrapers**<br>![Scrapers](docs/assets/screenshots/scrapers.jpg) |
-| **Email campaign**<br>![Email campaign](docs/assets/screenshots/email-campaign.jpg) | **Signature**<br>![Signature](docs/assets/screenshots/signature.jpg) |
 
 The email signature card itself can be previewed from the repository:
 open [`frontend/public/signature-card.html`](frontend/public/signature-card.html).
