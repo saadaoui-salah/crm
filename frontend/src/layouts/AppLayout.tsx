@@ -31,7 +31,7 @@ function BrandHeader() {
       />
       <div className="min-w-0">
         <p className="truncate text-sm leading-tight font-semibold text-white">Leadora</p>
-        <p className="truncate text-xs text-zinc-400">Leads pipeline for web projects</p>
+        <p className="truncate text-xs text-emerald-100/70">Leads pipeline for web projects</p>
       </div>
     </div>
   )
@@ -47,10 +47,10 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
           onClick={onNavigate}
           className={({ isActive }) =>
             cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-zinc-400 transition-colors',
-              'hover:bg-white/5 hover:text-zinc-100',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500',
-              isActive && 'bg-white/10 font-medium text-white',
+              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-emerald-50/80 transition-colors',
+              'hover:bg-white/10 hover:text-white',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A7F3D0]',
+              isActive && 'bg-white/15 font-semibold text-white',
             )
           }
         >
@@ -76,7 +76,7 @@ export default function AppLayout() {
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/10 bg-[#0B2F24] md:flex">
         <BrandHeader />
         <SidebarNav />
-        <div className="border-t border-white/10 px-4 py-3 text-xs text-zinc-500">
+        <div className="border-t border-white/10 px-4 py-3 text-xs text-emerald-100/60">
           Leadora
         </div>
       </aside>
@@ -101,7 +101,7 @@ export default function AppLayout() {
           <Button
             variant="ghost"
             size="icon-sm"
-            className="text-zinc-400 hover:text-white"
+            className="text-emerald-100/80 hover:bg-white/10 hover:text-white"
             aria-label="Close menu"
             onClick={() => setMobileOpen(false)}
           >
