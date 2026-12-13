@@ -98,7 +98,7 @@ Implemented and tested in the repository:
 - Open tracking, per-lead email status, and a signature editor with uploads.
 - Scraper runner with run history, stop control and log tails.
 - Docker Compose setup and CI for backend and frontend.
-- A documented API and a MIT license.
+- A documented API and an MIT license.
 
 That is a working local application, not a landing page.
 

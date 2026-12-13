@@ -2,9 +2,9 @@
 
 > Window: **2026-12-14 → 2027-01-12** (5 weeks). Status values: `Planned`,
 > `Draft ready`, `Scheduled`, `Published`, `Done`.
-> No LinkedIn anywhere. Cadence follows the brief: 1 substantial blog article
-> per week, 1–2 technical distribution posts per week, 1 founder update per
-> week, 1–2 Reddit discussions per week, 1 guest-pitch batch per month.
+> Cadence follows the brief: 1 substantial blog article per week, 1–2
+> technical distribution posts per week, 1 founder update per week, 1–2
+> Reddit discussions per week, 1 guest-pitch batch per month.
 
 | Date | Week | Article topic | Publishing platform | Target audience | Primary keyword | Content angle | Objective | Required screenshots or assets | CTA | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -16,7 +16,7 @@
 | Sat 2026-12-19 | W1 | Guest-pitch batch #1 | Local workspace | Editorial targets | – | Prepare HubSpot + In Plain English pitches | 1–2 submissions ready | Pitch files | – | Planned |
 | Mon 2026-12-21 | W2 | Why I Built an Open-Source CRM for Lead Generation (blog #2) | leadora.com/blog | Developers, founders, OSS enthusiasts | open source crm for lead generation | The gap between lead discovery and CRM management; real architecture; real limits; roadmap | Creator credibility; repository visits | Architecture diagram; roadmap table | Explore the repository and contribute | Planned |
 | Tue 2026-12-22 | W2 | Why I built another CRM: the case for self-hosted lead generation | Medium | Freelancers, founders, SMB owners | self hosted crm | Founder story, accessible, less technical | Awareness with a wider audience | Pipeline screenshot | I'm building Leadora in public – how do you manage prospects? | Planned |
-| Wed 2025-12-23 | W2 | Week 2 build update + one open design question | Indie Hackers | Indie hackers | – | Transparent progress; ask about stage design | Discussion + validation | Kanban stages screenshot | (question) | Planned |
+| Wed 2026-12-23 | W2 | Week 2 build update + one open design question | Indie Hackers | Indie hackers | – | Transparent progress; ask about stage design | Discussion + validation | Kanban stages screenshot | (question) | Planned |
 | Thu 2026-12-24 | W2 | What I learned normalizing messy scraped business data | Hashnode | Python developers | normalize scraped data | Data-contract lessons with code | Technical readership | Before/after data table | Explore the repository | Planned |
 | Sun 2026-12-27 | W2 | r/webscraping: how do you handle duplicates across sources? | Reddit (r/webscraping) | Scraping engineers | deduplicate scraped records | Genuine question + my keys | Feedback | None | (question) | Planned |
 | Mon 2026-12-28 | W3 | How to Manage Business Leads Without Spreadsheets (blog #3) | leadora.com/blog | Freelancers, agencies, small business | how to manage business leads without spreadsheets | Spreadsheet failure modes → pipeline design → record hygiene → follow-up | SEO + conversion | Pipeline kanban screenshot; lead form screenshot | Explore how Leadora can organize your workflow | Planned |
@@ -48,6 +48,5 @@
 - [ ] Original on the blog first; canonical URL recorded.
 - [ ] Platform-specific title, intro and CTA (not a copy-paste).
 - [ ] No unsupported product claims; roadmap labelled "planned".
-- [ ] No LinkedIn mention anywhere.
 - [ ] Screenshot is real (from the running app) or the row uses a diagram instead.
 - [ ] Logged with URL in the tracking sheet after publishing.
